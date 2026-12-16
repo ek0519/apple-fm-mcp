@@ -360,7 +360,12 @@ async def test_mcp_tools_share_fm_service() -> None:
         assert chat_payload["usage"]["prompt_tokens"] == 2
 
 
-async def test_apple_fm_backend_methods_fail_lazily_without_sdk() -> None:
+async def test_apple_fm_backend_methods_fail_lazily_without_sdk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "apple_fm_sdk", None)
     backend = AppleFMBackend()
     with pytest.raises(FMUnavailableError):
         await backend.get_model_info()

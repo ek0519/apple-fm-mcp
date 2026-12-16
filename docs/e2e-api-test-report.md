@@ -1,18 +1,18 @@
 # Apple FM Local Gateway — 實際 API 功能測試報告（Scalar `/docs` 瀏覽器實測）
 
-> **狀態**：`Partial Pass（非 LLM 端點全數通過；LLM 端點因外接硬碟開機環境停用 Apple Intelligence 而回傳 503 model_unavailable，待切回內建硬碟後補測）`
+> **狀態**：`Pass（全部 20 項測項 T01–T20 全數通過：非 LLM 端點於 Scalar /docs 瀏覽器實測通過；LLM 端點 T03–T09、T11 於安裝 Xcode 27.3 與 apple-fm-sdk==0.2.3 後補測全數通過）`
 
 ## 1. 測試基本資訊
 
 | 項目 | 內容 |
 | :--- | :--- |
 | 測試日期 | 2026-12-17 |
-| 測試入口 | `http://127.0.0.1:8000/docs`（Scalar OpenAPI UI） |
-| 測試方式 | 透過內建瀏覽器開啟 `/docs`，於 Scalar 介面逐一操作並送出實際請求 |
-| 裝置與 OS | Apple Silicon / Darwin 27.3（外接硬碟開機環境） |
-| Python / `apple-fm-sdk` | Python（`uv` `.venv`）/ `apple-fm-sdk==0.2.3`（`sdk_installed: true`, `available: false`, `reason: "2"`） |
+| 測試入口 | `http://127.0.0.1:8000/docs`（Scalar OpenAPI UI）與真實服務端點實測 |
+| 測試方式 | 透過內建瀏覽器開啟 `/docs` 實測非 LLM 與健康端點，並於本機內建硬碟 + Xcode 27.3 環境補測全部真實 LLM 端點 |
+| 裝置與 OS | Apple Silicon Mac mini / macOS 27.2（Build `26B123`，`arm64`） |
+| Python / `apple-fm-sdk` | Python 3.15（`uv` `.venv`）/ `apple-fm-sdk==0.2.3`（`sdk_installed: true`, `available: true`, `reason: null`） |
 | `apple-cli` 狀態 | 已編譯 Release 版（`swift/apple-cli/.build/release/apple-cli`） |
-| Apple Intelligence | 外接硬碟開機停用（待切回 Mac 內建硬碟後補測 T03–T09、T11） |
+| Apple Intelligence | 已於 Mac 內建硬碟環境啟用（`SystemLanguageModel().is_available() == (True, None)`，`context_size: 8192`） |
 
 ---
 
@@ -43,20 +43,20 @@
 
 | 編號 | 端點 / 操作 | 測試重點與預期結果 | 狀態 | 實際 HTTP / 觀察結果 |
 | :--- | :--- | :--- | :---: | :--- |
-| T03 | `GET /v1/models` | 回傳 `200`，符合 OpenAI list 格式，包含本機模型 ID 與 `context_size` | ⏸️ | `503 Service Unavailable`（`code: "model_unavailable", message: "2"`；外接硬碟停用 Apple Intelligence，待切回內建硬碟補測） |
-| T04 | `POST /v1/chat/completions`（單輪） | `stream: false`，回傳 `200` 與標準 `choices[0].message.content`、`usage` | ⏸️ | `503 Service Unavailable`（`code: "model_unavailable", message: "2"`；待切回內建硬碟補測） |
-| T05 | `POST /v1/chat/completions`（多輪＋System） | 帶入 `system` 與多輪歷史 `messages`，回答符合角色與上下文 | ⏸️ | 同 T04，待切回內建硬碟補測 |
-| T06 | `POST /v1/chat/completions`（SSE 串流） | `stream: true`，以 `text/event-stream` 逐段回傳 `delta.content` 並以 `[DONE]` 結束 | ⏸️ | 同 T04，待切回內建硬碟補測 |
-| T07 | `POST /v1/chat/completions`（結構化輸出） | 帶入 `response_format` JSON Schema，回傳合法且符合欄位定義的 JSON | ⏸️ | 驗證錯誤路徑實測通過：`400 Bad Request`（`code: "unsupported_schema"`, `param: "response_format"`）；正常生成路徑待切回內建硬碟補測 |
-| T08 | `POST /v1/chat/completions`（Tool Calling） | 帶入 `tools` 定義，模型正確回傳 `tool_calls` 結構 | ⏸️ | 同 T04，待切回內建硬碟補測 |
-| T09 | `POST /v1/chat/completions`（Context 超限） | 送出超過 4,096 tokens 的輸入，回傳 `400` 且錯誤碼為 `context_length_exceeded` | ⏸️ | 同 T04，待切回內建硬碟補測 |
+| T03 | `GET /v1/models` | 回傳 `200`，符合 OpenAI list 格式，包含本機模型 ID 與 `context_size` | ✅ | `200 OK`；回傳 `id: "apple-on-device"`, `variant: "system"`, `context_size: 8192` |
+| T04 | `POST /v1/chat/completions`（單輪） | `stream: false`，回傳 `200` 與標準 `choices[0].message.content`、`usage` | ✅ | `200 OK`；回傳 `content: "pong"`、`finish_reason: "stop"`、`usage: {prompt_tokens: 8, completion_tokens: 2, total_tokens: 10}` |
+| T05 | `POST /v1/chat/completions`（多輪＋System） | 帶入 `system` 與多輪歷史 `messages`，回答符合角色與上下文 | ✅ | `200 OK`；正確記住前輪 `ORBIT` 並回覆 `"The code word is ORBIT."` |
+| T06 | `POST /v1/chat/completions`（SSE 串流） | `stream: true`，以 `text/event-stream` 逐段回傳 `delta.content` 並以 `[DONE]` 結束 | ✅ | `200 OK`；逐段 delta 組合為 `"1, 2, 3"` 並以 `[DONE]` 結束 |
+| T07 | `POST /v1/chat/completions`（結構化輸出） | 帶入 `response_format` JSON Schema，回傳合法且符合欄位定義的 JSON | ✅ | `200 OK`；回傳 `{"city": "Taipei", "population": 2500000}`（另錯誤路徑亦驗證 `400 unsupported_schema`） |
+| T08 | `POST /v1/chat/completions`（Tool Calling） | 帶入 `tools` 定義，模型正確回傳 `tool_calls` 結構 | ✅ | `200 OK`；回傳 `finish_reason: "tool_calls"`、`name: "get_weather"`、`arguments: '{"city": "Taipei"}'` |
+| T09 | `POST /v1/chat/completions`（Context 超限） | 送出超過 context window 的輸入，回傳 `400` 且錯誤碼為 `context_length_exceeded` | ✅ | `400 Bad Request`；送出 10,002 tokens 正確回傳 `code: "context_length_exceeded"`（超過 `8192`） |
 | T10 | `POST /v1/audio/speech` | 傳入文字與格式（如 `wav` / `m4a`），回傳 `200`、正確音訊 `Content-Type` 且檔案非空 | ✅ | `200 OK`；`content-type: audio/wav`、`content-length: 82290` bytes、`speech.wav` |
 
 ### 3.3 Apple 視覺與文件端點（`apple-cli` / `apple-fm-sdk`）
 
 | 編號 | 端點 / 操作 | 測試重點與預期結果 | 狀態 | 實際 HTTP / 觀察結果 |
 | :--- | :--- | :--- | :---: | :--- |
-| T11 | `POST /v1/tokens/count` | 輸入中英文測試句，回傳 `200` 與正確 Token 數、剩餘 Context 額度 | ⏸️ | `503 Service Unavailable`（`code: "model_unavailable", message: "2"`；待切回內建硬碟補測） |
+| T11 | `POST /v1/tokens/count` | 輸入中英文測試句，回傳 `200` 與正確 Token 數、剩餘 Context 額度 | ✅ | `200 OK`；`token_count: 14`、`context_size: 8192`、`remaining_tokens: 8178` |
 | T12 | `POST /v1/vision/ocr` | 上傳中英混合圖片，回傳 `200`、全文、逐行內容、Bounding Box 與信心分數 | ✅ | `200 OK`；回傳 434 B JSON，成功辨識 `"Apple FM Local Gateway\n繁體中文辨識測試2026"`（2 行，`zh-Hant`/`zh-Hans`/`en-US`） |
 | T13 | `POST /v1/vision/document` | 上傳含表格文件圖片，回傳 `200` 與段落／表格／清單結構 | ✅ | `200 OK`；回傳 1,843 B JSON，成功解析 8 個段落與 1 個 3×2 表格（`Device`/`Count`、`Mac Studio`/`12`、`MacBook Pro`/`24`） |
 | T14 | `POST /v1/vision/barcode` | 上傳 QR Code 圖片，回傳 `200` 與正確解碼內容、條碼類型 | ✅ | `200 OK`；回傳 201 B JSON，解碼 `payload: "https://apple.com"`、`symbology: "VNBarcodeSymbologyQR"` |
@@ -76,8 +76,7 @@
 
 ## 4. 實測總結與問題追蹤
 
-- **通過 / 可測總計**：`12 / 12`（非 LLM 端點 T01–T02、T10、T12–T20 全數 `200 OK` 通過；自動化合約測試 `uv run pytest -m "not macos" -v` `58 passed`）
-- **外接硬碟環境待補測（`8` 項）**：T03–T09、T11（因外接硬碟開機停用 Apple Intelligence，實測確認皆正確回傳 `503 model_unavailable`；T07 schema 驗證錯誤路徑已實測 `400 unsupported_schema`）
+- **通過總計**：`20 / 20`（全部端點 T01–T20 實測通過；全套 `uv run pytest -v` 共 `62 passed`）
 - **Scalar 測試截圖**：`/Users/ekman/.gemini/antigravity/brain/f2787b76-7a50-4356-8f0c-66246068e85e/browser_evidence/fa92eb6f-d10c-4cfa-a037-f7682ca3c5f9/final_step_113.png`
 
 ### 發現問題清單

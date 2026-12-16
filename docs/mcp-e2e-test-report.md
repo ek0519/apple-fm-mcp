@@ -1,6 +1,6 @@
 # Apple FM Local Gateway — MCP Server 實機端到端測試報告
 
-> **狀態**：`Partial Pass（14 / 17 個非 LLM 工具於真實 macOS 環境實測通過或驗證預期錯誤降級；3 個本地 LLM 工具因本機尚未安裝 Xcode.app 無法編譯 apple-fm-sdk 而回傳預期錯誤）`
+> **狀態**：`Pass（17 / 17 個 MCP 工具於真實 macOS 27.2 + Xcode 27.3 + apple-fm-sdk==0.2.3 環境全數實測通過）`
 
 ## 1. 測試基本資訊
 
@@ -8,10 +8,10 @@
 | :--- | :--- |
 | 測試日期 | 2026-12-17 |
 | 測試入口 | `http://127.0.0.1:8000/mcp/`（FastMCP Streamable HTTP）與 `app.state.mcp`（In-Memory `fastmcp.Client` + `APPLE_FM_ALLOWED_PATHS`） |
-| 測試方式 | 自行編列 8 大真實情境，透過 `fastmcp.Client` 呼叫全部 17 個已註冊 MCP 工具（零 Mock，直接觸發真實 `apple-cli` 與 macOS CLI） |
+| 測試方式 | 自行編列 8 大真實情境，透過 `fastmcp.Client` 呼叫全部 17 個已註冊 MCP 工具（零 Mock，直接觸發真實 `apple-fm-sdk`、`apple-cli` 與 macOS CLI） |
 | 裝置與 OS | Apple Silicon Mac mini / macOS 27.2（Build `26B123`，`arm64`） |
 | `apple-cli` 狀態 | 已編譯 Release 版（`swift/apple-cli/.build/release/apple-cli`） |
-| `apple-fm-sdk` 狀態 | 未安裝（本機僅安裝 `/Library/Developer/CommandLineTools`，缺少 `/Applications/Xcode.app`，`xcodebuild -version` 無法執行） |
+| `apple-fm-sdk` 狀態 | 已安裝 `apple-fm-sdk==0.2.3`（Xcode 27.3；`SystemLanguageModel().is_available() == (True, None)`） |
 
 ---
 
@@ -24,7 +24,7 @@
 | 編號 | 工具 / 操作 | 預期結果 | 狀態 | 實測結果 |
 | :--- | :--- | :--- | :---: | :--- |
 | M01 | `list_tools()` | 回傳全部 17 個已註冊 MCP 工具 | ✅ | 回傳 `17` 個工具：`chat`, `clipboard_read`, `clipboard_write`, `convert_document`, `count_tokens`, `detect_barcodes`, `extract_pdf`, `get_model_info`, `health_check`, `ocr_image`, `parse_document`, `process_image`, `remove_background`, `run_shortcut`, `spotlight_search`, `take_screenshot`, `text_to_speech` |
-| M02 | `health_check` | 顯示 macOS 版本、`apple-cli` 就緒與 `apple-fm-sdk` 狀態 | ✅ | 回傳 `status: "degraded"`、`macos: {system: "Darwin", version: "27.2"}`、`apple_cli: {available: true, executable: true}`、`apple_fm_sdk: {available: false, sdk_installed: false}` |
+| M02 | `health_check` | 顯示 macOS 版本、`apple-cli` 與 `apple-fm-sdk` 皆就緒 | ✅ | 回傳 `status: "ok"`、`macos: {system: "Darwin", version: "27.2"}`、`apple_cli: {available: true, executable: true}`、`apple_fm_sdk: {available: true, sdk_installed: true}` |
 
 ---
 
@@ -97,16 +97,15 @@
 ---
 
 ### 情境 S8：本地 Apple Foundation Models 工具（LLM）
-- **情境說明**：在未安裝 `apple-fm-sdk` 的環境呼叫本地模型工具，驗證延遲載入與錯誤訊息一致性。
+- **情境說明**：透過 HTTP `/mcp/` 呼叫真實本機 Apple Foundation Models 工具進行模型資訊查詢、Token 計算與對話推論。
 - **呼叫工具**：`get_model_info`、`count_tokens`、`chat`
 
 | 編號 | 工具 / 操作 | 預期結果 | 狀態 | 實測結果 |
 | :--- | :--- | :--- | :---: | :--- |
-| M17 | `get_model_info` / `count_tokens` / `chat` | 應於裝有 Xcode 與 Apple Intelligence 的內建開機環境回傳推論結果；目前環境應明確回報 SDK 未安裝 | ⏸️ | 皆回傳 `ToolError: apple-fm-sdk is not installed: No module named 'apple_fm_sdk'`（待安裝 `Xcode.app` 並於內建磁碟啟用 Apple Intelligence 後補測） |
+| M17 | `get_model_info` / `count_tokens` / `chat` | 回傳本機模型資訊、Token 統計與真實推論回覆 | ✅ | `get_model_info` 回傳 `id: "apple-on-device"`, `context_size: 8192`；`count_tokens` 回傳 `token_count: 6`, `remaining_tokens: 8186`；`chat` 回傳 `content: "pong"`、`usage: {prompt_tokens: 8, completion_tokens: 2, total_tokens: 10}` |
 
 ---
 
 ## 3. 總結
 
-- **非 LLM MCP 工具（14 / 14）**：透過 HTTP `/mcp/` 與白名單實機測試，**全數完成實機驗證**（含 `take_screenshot` → `ocr_image` 串接、`text_to_speech`、`clipboard_write`/`read`、`spotlight_search`、`convert_document`、`process_image`、`extract_pdf`、`run_shortcut` 錯誤處理與 `path_access_denied` 安全邊界）。
-- **本地 LLM MCP 工具（3 項待補測）**：`get_model_info`、`count_tokens`、`chat` 受限於目前系統缺少 `Xcode.app`（無法編譯 `apple-fm-sdk`），待補齊 Xcode 與 Apple Intelligence 環境後即可完成最後驗證。
+- **全數 17 / 17 MCP 工具實機驗證通過**：透過 HTTP `/mcp/` 與白名單實機測試，涵蓋本地 LLM 推論（`get_model_info`、`count_tokens`、`chat`）、`take_screenshot` → `ocr_image` 串接、`text_to_speech`、`clipboard_write`/`read`、`spotlight_search`、`convert_document`、`process_image`、`extract_pdf`、`run_shortcut` 錯誤處理與 `path_access_denied` 安全邊界。

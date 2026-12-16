@@ -398,14 +398,23 @@ class AppleFMBackend:
             ):
                 continue
 
+            schema = AppleFMBackend._build_tool_schema(fm, tool_def)
+
             class _GatewayTool(tool_base):  # type: ignore[valid-type, misc]
                 name = tool_def.name
                 description = tool_def.description or ""
 
+                @property
+                def arguments_schema(self) -> Any:
+                    return schema
+
                 async def call(self, args: Any) -> str:
-                    raw = getattr(args, "raw_content", None) or getattr(
-                        args, "to_dict", lambda: None
-                    )()
+                    if hasattr(args, "to_json"):
+                        raw: Any = args.to_json()
+                    else:
+                        raw = getattr(args, "raw_content", None) or getattr(
+                            args, "to_dict", lambda: None
+                        )()
                     if isinstance(raw, dict):
                         arg_str = _json.dumps(raw)
                     elif isinstance(raw, str):
@@ -423,6 +432,41 @@ class AppleFMBackend:
 
             sdk_tools.append(_GatewayTool())
         return sdk_tools
+
+    @staticmethod
+    def _build_tool_schema(fm: Any, tool_def: FMToolDefinition) -> Any:
+        """Convert an OpenAI JSON Schema tool parameter dict into ``fm.GenerationSchema``."""
+        params = tool_def.parameters if isinstance(tool_def.parameters, dict) else {}
+        props = params.get("properties") if isinstance(params.get("properties"), dict) else {}
+        type_map: dict[str, Any] = {
+            "string": str,
+            "integer": int,
+            "number": float,
+            "boolean": bool,
+            "array": list[str],
+        }
+        annotations: dict[str, Any] = {}
+        attrs: dict[str, Any] = {}
+        guide_fn = getattr(fm, "guide", None)
+        for prop_name, prop_schema in props.items():
+            if not isinstance(prop_schema, dict):
+                continue
+            json_type = prop_schema.get("type", "string")
+            py_type = type_map.get(json_type, str)
+            annotations[prop_name] = py_type
+            desc = prop_schema.get("description") or prop_name
+            if callable(guide_fn):
+                attrs[prop_name] = guide_fn(desc)
+
+        attrs["__annotations__"] = annotations
+        cls_name = f"_{tool_def.name}_Params"
+        param_cls = type(cls_name, (), attrs)
+        generable_fn = getattr(fm, "generable", None)
+        if callable(generable_fn):
+            param_cls = generable_fn(tool_def.description or tool_def.name)(param_cls)
+            if hasattr(param_cls, "generation_schema"):
+                return param_cls.generation_schema()
+        return fm.GenerationSchema(type_class=param_cls, description=tool_def.description or tool_def.name)
 
     async def generate_chat(
         self,
@@ -460,6 +504,17 @@ class AppleFMBackend:
             fm, temperature=temperature, max_tokens=max_tokens
         )
 
+        prompt_input = f"{instructions}\n{prompt}" if instructions else prompt
+        try:
+            prompt_tokens = await self.count_tokens(prompt_input)
+        except FMBackendError:
+            prompt_tokens = 0
+
+        if prompt_tokens > context_size:
+            raise FMContextLengthExceededError(
+                f"Prompt ({prompt_tokens} tokens) exceeds context window ({context_size} tokens)."
+            )
+
         try:
             if options is not None:
                 raw_response = await self._maybe_await(session.respond(prompt, options=options))
@@ -474,24 +529,16 @@ class AppleFMBackend:
             return FMChatResult(
                 text=None,
                 model=self.DEFAULT_MODEL_ID,
-                usage=FMTokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+                usage=FMTokenUsage(prompt_tokens=prompt_tokens, completion_tokens=0, total_tokens=prompt_tokens),
                 finish_reason="tool_calls",
                 tool_calls=tuple(captured_calls),
             )
 
         text = str(getattr(raw_response, "content", raw_response))
-        prompt_input = f"{instructions}\n{prompt}" if instructions else prompt
         try:
-            prompt_tokens = await self.count_tokens(prompt_input)
             completion_tokens = await self.count_tokens(text)
         except FMBackendError:
-            prompt_tokens = 0
             completion_tokens = 0
-
-        if prompt_tokens > context_size:
-            raise FMContextLengthExceededError(
-                f"Prompt ({prompt_tokens} tokens) exceeds context window ({context_size} tokens)."
-            )
 
         return FMChatResult(
             text=text,
@@ -542,8 +589,16 @@ class AppleFMBackend:
                 if options is not None
                 else stream_fn(prompt)
             )
+            previous_text = ""
             async for chunk in stream:
-                yield str(getattr(chunk, "content", chunk))
+                snapshot = str(getattr(chunk, "content", chunk))
+                if snapshot.startswith(previous_text):
+                    delta = snapshot[len(previous_text):]
+                else:
+                    delta = snapshot
+                previous_text = snapshot
+                if delta:
+                    yield delta
         except FMBackendError:
             raise
         except Exception as exc:
