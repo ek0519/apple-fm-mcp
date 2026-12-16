@@ -14,3 +14,4 @@ Local Apple Foundation Models (`apple-fm-sdk`) gateway exposing an OpenAI-compat
 - Share a single `apple-fm-sdk` model/session service layer between FastAPI routes and FastMCP tools.
 - Match standard OpenAI API request/response schemas and streaming SSE format so standard OpenAI clients work out of the box.
 - Configure FastAPI to serve Scalar as the interactive API documentation UI.
+- Keep `README.md` (Traditional Chinese, primary) and `README.en.md` (English) synchronized whenever features, setup steps, or test statuses change.

@@ -1,5 +1,7 @@
 # Apple FM Local Gateway
 
+**語言 / Language**：[繁體中文](README.md)｜[English](README.en.md)
+
 在 Apple Silicon Mac（macOS 26.0+）上運作的本地 AI Gateway：以單一 **FastAPI** 服務同時提供 **OpenAI 相容 REST API**、**Apple 原生視覺／PDF／macOS 系統工具**、**Scalar 互動式 API 文件（`/docs`）**，以及 **FastMCP Server（`/mcp`）**。
 
 ---
