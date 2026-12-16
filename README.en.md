@@ -102,23 +102,6 @@ uv run pytest -m "not macos" -v
 uv run pytest -m macos -v
 ```
 
-### Current Test Status
-
-#### Automated Contract Tests (Fake Backends: `uv run pytest -m "not macos" -v` → `58 passed`)
-- [x] Core & Docs: `/health`, Scalar `/docs`, FastMCP `/mcp/` (17 registered tools & connectivity)
-- [x] OpenAI LLM API: `/v1/models`, `/v1/tokens/count`, `/v1/chat/completions` (single/multi-turn, SSE streaming, `response_format` JSON Schema, `tools`, Semaphore concurrency queue, error mapping)
-- [x] Text-to-Speech: `/v1/audio/speech` & MCP `text_to_speech` (`wav`/`m4a`/`aiff`, temp file cleanup)
-- [x] Vision & Documents: `/v1/vision/{ocr,document,barcode,remove-bg}`, `/v1/documents/pdf` & MCP tools (path whitelist, temp file cleanup)
-- [x] macOS System & Desktop MCP: `/v1/system/{spotlight,convert-doc,resize-image}`, `take_screenshot`, `run_shortcut`, `clipboard_read`, `clipboard_write` (including TCC permission error translation)
-
-#### Local macOS Real-Device Tests (`uv run pytest -m macos -v` + Live CLI/Browser Verification)
-- [x] Swift `apple-cli` Release build & execution: `ocr`, `barcode`, `remove-bg`, `pdf` (including scanned `--ocr-fallback`)
-- [x] macOS built-in CLIs: `say` + `afconvert` (TTS), `mdfind` / `mdls` (Spotlight), `textutil` (doc conversion), `sips` (image processing)
-- [x] Apple Foundation Models real local inference (`apple-fm-sdk==0.2.3` on macOS 27.2 + Xcode 27.3 internal drive): `SystemLanguageModel().is_available()` returned `(True, None)` (`context_size: 8192`), full `uv run pytest -v` **62 passed**; verified `/v1/models`, `/v1/tokens/count`, `/v1/chat/completions` (single/multi-turn, SSE streaming, `response_format` JSON Schema, `tools`, `context_length_exceeded`), and MCP `get_model_info`, `count_tokens`, `chat`
-- [x] Swift `apple-cli document` (`RecognizeDocumentsRequest`) real table & paragraph parsing (verified 3×2 table & paragraphs in Scalar T13)
-- [x] macOS desktop automation & MCP 17-tool E2E verification: `take_screenshot` (442 KB PNG + 79-line `ocr_image` pipeline), `clipboard_read` / `clipboard_write`, `run_shortcut` error handling, and `path_access_denied` whitelist enforcement (all 17/17 MCP tools verified; see [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md))
-- [x] Scalar `/docs` & full REST API E2E verification (20/20 passed; see [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) and [docs/e2e-api-test-report.pdf](docs/e2e-api-test-report.pdf))
-
 ---
 
 ## References & SDKs / Frameworks

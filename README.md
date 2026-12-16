@@ -102,23 +102,6 @@ uv run pytest -m "not macos" -v
 uv run pytest -m macos -v
 ```
 
-### 目前測試狀態
-
-#### 自動化合約測試（Fake Backend：`uv run pytest -m "not macos" -v` → `58 passed`）
-- [x] 基礎與文件：`/health`、Scalar `/docs`、FastMCP `/mcp/`（17 個工具註冊與連線）
-- [x] OpenAI LLM 介面：`/v1/models`、`/v1/tokens/count`、`/v1/chat/completions`（單輪/多輪、SSE 串流、`response_format` JSON Schema、`tools`、並發 Semaphore、錯誤碼轉換）
-- [x] 語音合成：`/v1/audio/speech` 與 MCP `text_to_speech`（`wav`/`m4a`/`aiff`、暫存檔清理）
-- [x] 視覺與文件：`/v1/vision/{ocr,document,barcode,remove-bg}`、`/v1/documents/pdf` 與對應 MCP 工具（路徑白名單、暫存檔清理）
-- [x] macOS 系統與桌面 MCP：`/v1/system/{spotlight,convert-doc,resize-image}`、`take_screenshot`、`run_shortcut`、`clipboard_read`、`clipboard_write`（含 TCC 權限降級錯誤）
-
-#### 本機實機測試（macOS 環境：`uv run pytest -m macos -v` + CLI 實測）
-- [x] Swift `apple-cli` Release 編譯與執行：`ocr`、`barcode`、`remove-bg`、`pdf`（含掃描頁 `--ocr-fallback`）
-- [x] macOS 內建 CLI：`say` + `afconvert`（TTS）、`mdfind` / `mdls`（Spotlight）、`textutil`（文件轉檔）、`sips`（圖片處理）
-- [x] Apple Foundation Models 真實本地模型推論（`apple-fm-sdk==0.2.3`，macOS 27.2 + Xcode 27.3 內建硬碟環境）：`SystemLanguageModel().is_available()` 回傳 `(True, None)`（`context_size: 8192`），`uv run pytest -v` 全套 **62 passed**；實測通過 `/v1/models`、`/v1/tokens/count`、`/v1/chat/completions`（單輪、多輪、SSE 串流、`response_format` JSON Schema、`tools`、`context_length_exceeded`）與 MCP `get_model_info`、`count_tokens`、`chat`
-- [x] Swift `apple-cli document`（`RecognizeDocumentsRequest`）實機表格與段落解析效果驗證（Scalar T13 實測通過 3×2 表格與段落解析）
-- [x] macOS 桌面自動化與 MCP 17 工具實機驗證：`take_screenshot`（實測擷取 442 KB PNG + `ocr_image` 辨識 79 行）、`clipboard_read` / `clipboard_write`、`run_shortcut` 錯誤捕捉、路徑白名單 `path_access_denied`（全部 17/17 MCP 工具實機通過，詳見 [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)）
-- [x] Scalar `/docs` 與完整 REST API 端到端實測（20/20 全數通過，詳見 [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) 與 [docs/e2e-api-test-report.pdf](docs/e2e-api-test-report.pdf)）
-
 ---
 
 ## 參考資料與使用的 SDK / 框架
