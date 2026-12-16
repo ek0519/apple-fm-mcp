@@ -122,4 +122,5 @@ uv run pytest -m macos -v
 ### Project Docs & Reports
 - System Spec: [docs/spec.md](docs/spec.md)
 - Scalar `/docs` E2E Test Report: [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) | [PDF](docs/e2e-api-test-report.pdf)
+- Local LLM (`apple-fm-sdk`) E2E Test Report: [docs/llm-e2e-test-report.md](docs/llm-e2e-test-report.md)
 - MCP Server E2E Test Report: [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)

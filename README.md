@@ -122,4 +122,5 @@ uv run pytest -m macos -v
 ### 專案規格與文件
 - 系統規格書：[docs/spec.md](docs/spec.md)
 - Scalar `/docs` 實測報告：[docs/e2e-api-test-report.md](docs/e2e-api-test-report.md)
+- 本地 LLM（`apple-fm-sdk`）實機驗測報告：[docs/llm-e2e-test-report.md](docs/llm-e2e-test-report.md)
 - MCP Server 實機測試報告：[docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)
