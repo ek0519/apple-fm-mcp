@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
@@ -17,7 +18,19 @@ from apple_fm_gateway.backends import (
     SubprocessRunner,
 )
 from apple_fm_gateway.mcp import create_mcp_server
+from apple_fm_gateway.routers.audio import get_tts_service
+from apple_fm_gateway.routers.audio import router as audio_router
+from apple_fm_gateway.routers.fm import get_fm_service
+from apple_fm_gateway.routers.fm import router as fm_router
+from apple_fm_gateway.routers.system import get_macos_tools_service
+from apple_fm_gateway.routers.system import router as system_router
+from apple_fm_gateway.routers.vision import get_swift_cli_service
+from apple_fm_gateway.routers.vision import router as vision_router
+from apple_fm_gateway.services.fm import FMService
 from apple_fm_gateway.services.health import HealthResponse, HealthService
+from apple_fm_gateway.services.macos_tools import MacOSToolsService
+from apple_fm_gateway.services.swift_cli import SwiftCLIService
+from apple_fm_gateway.services.tts import TTSService
 
 
 def get_fm_backend(request: Request) -> FMBackend:
@@ -40,6 +53,7 @@ def create_app(
     fm_backend: FMBackend | None = None,
     subprocess_runner: SubprocessRunner | None = None,
     apple_cli_path: str | None = None,
+    allowed_paths: Sequence[str | Path] | None = None,
 ) -> FastAPI:
     """Create and configure the Apple FM Local Gateway ASGI application."""
     resolved_fm_backend: FMBackend = fm_backend or AppleFMBackend()
@@ -49,7 +63,24 @@ def create_app(
         subprocess_runner=resolved_runner,
         apple_cli_path=apple_cli_path,
     )
-    mcp = create_mcp_server(health_service=health_service)
+    fm_service = FMService(fm_backend=resolved_fm_backend)
+    tts_service = TTSService(subprocess_runner=resolved_runner)
+    swift_cli_service = SwiftCLIService(
+        subprocess_runner=resolved_runner,
+        cli_path=apple_cli_path,
+        allowed_paths=allowed_paths,
+    )
+    macos_tools_service = MacOSToolsService(
+        subprocess_runner=resolved_runner,
+        allowed_paths=allowed_paths,
+    )
+    mcp = create_mcp_server(
+        health_service=health_service,
+        fm_service=fm_service,
+        tts_service=tts_service,
+        swift_cli_service=swift_cli_service,
+        macos_tools_service=macos_tools_service,
+    )
     mcp_app = mcp.http_app(path="/")
 
     @asynccontextmanager
@@ -72,6 +103,10 @@ def create_app(
     application.state.fm_backend = resolved_fm_backend
     application.state.subprocess_runner = resolved_runner
     application.state.health_service = health_service
+    application.state.fm_service = fm_service
+    application.state.tts_service = tts_service
+    application.state.swift_cli_service = swift_cli_service
+    application.state.macos_tools_service = macos_tools_service
     application.state.mcp = mcp
 
     @application.get("/docs", include_in_schema=False, response_class=HTMLResponse)
@@ -88,6 +123,10 @@ def create_app(
         """Check macOS version, ``apple-fm-sdk`` availability, and ``apple-cli`` status."""
         return await service.check()
 
+    application.include_router(fm_router)
+    application.include_router(audio_router)
+    application.include_router(vision_router)
+    application.include_router(system_router)
     application.mount("/mcp", mcp_app)
 
     return application

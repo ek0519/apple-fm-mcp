@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from apple_fm_gateway.backends import FMBackend, SubprocessRunner
+from apple_fm_gateway.backends import FMBackend, SubprocessRunner, discover_apple_cli_path
 
 
 class MacOSStatus(BaseModel):
@@ -73,7 +73,7 @@ class HealthService:
             reason=fm_avail.reason,
         )
 
-        cli_path = self._apple_cli_path or self._subprocess_runner.which("apple-cli")
+        cli_path = discover_apple_cli_path(self._apple_cli_path, self._subprocess_runner)
         executable = bool(cli_path and self._subprocess_runner.is_executable(cli_path))
         cli_status = AppleCLIStatus(
             available=executable,

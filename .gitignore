@@ -7,3 +7,8 @@ dist/
 build/
 *.egg-info/
 .DS_Store
+swift/apple-cli/.build/
+.scratch/e2e-fixtures/
+.scratch/generate_fixtures.swift
+.scratch/report.html
+.scratch/html2pdf.swift

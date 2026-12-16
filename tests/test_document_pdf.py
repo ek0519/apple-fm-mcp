@@ -1,0 +1,271 @@
+"""Tests for document structure parsing and PDF extraction (REST, MCP, temp cleanup)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastmcp import Client, FastMCP
+from fastmcp.exceptions import ToolError
+
+from apple_fm_gateway.backends import SubprocessResult
+from apple_fm_gateway.mcp_tools.vision import register_vision_tools
+from apple_fm_gateway.routers.vision import router as vision_router
+from apple_fm_gateway.services.swift_cli import SwiftCLIService
+from tests.conftest import FakeSubprocessRunner
+
+CLI_PATH = "/usr/local/bin/apple-cli"
+
+
+class DocFakeSubprocessRunner(FakeSubprocessRunner):
+    """Test ``SubprocessRunner`` recording temp input existence for document/PDF calls."""
+
+    def __init__(
+        self,
+        handler: Callable[[Sequence[str]], SubprocessResult] | None = None,
+    ) -> None:
+        super().__init__(
+            which_map={"apple-cli": CLI_PATH},
+            executables={CLI_PATH: True},
+        )
+        self._handler = handler
+        self.observed_input_exists: list[bool] = []
+
+    async def run(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float | None = None,
+        input_data: bytes | None = None,
+        cwd: str | None = None,
+    ) -> SubprocessResult:
+        self.calls.append(list(args))
+        if len(args) >= 3:
+            self.observed_input_exists.append(Path(args[2]).is_file())
+        if self._handler is not None:
+            return self._handler(args)
+        return SubprocessResult(returncode=0, stdout=b'{"ok":true,"data":{}}', stderr=b"")
+
+
+def _build_app(service: SwiftCLIService) -> FastAPI:
+    app = FastAPI()
+    app.state.swift_cli_service = service
+    app.include_router(vision_router)
+    return app
+
+
+def _build_mcp(service: SwiftCLIService) -> FastMCP:
+    mcp = FastMCP(name="document-pdf-test")
+    register_vision_tools(mcp, service)
+    return mcp
+
+
+async def test_rest_vision_document_success_and_temp_cleanup() -> None:
+    doc_payload = {
+        "ok": True,
+        "data": {
+            "text": "Invoice #101\nItem Price\nApple $2\n- Paid",
+            "paragraphs": [
+                {
+                    "text": "Invoice #101",
+                    "bounding_box": {"x": 0.1, "y": 0.8, "width": 0.4, "height": 0.05},
+                }
+            ],
+            "tables": [
+                {
+                    "rows": [
+                        [
+                            {"text": "Item", "row": 0, "column": 0},
+                            {"text": "Price", "row": 0, "column": 1},
+                        ],
+                        [
+                            {"text": "Apple", "row": 1, "column": 0},
+                            {"text": "$2", "row": 1, "column": 1},
+                        ],
+                    ],
+                    "bounding_box": {"x": 0.1, "y": 0.4, "width": 0.8, "height": 0.3},
+                }
+            ],
+            "lists": [
+                {
+                    "items": [{"marker": "-", "text": "Paid"}],
+                    "bounding_box": {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.1},
+                }
+            ],
+        },
+    }
+    runner = DocFakeSubprocessRunner(
+        lambda _args: SubprocessResult(
+            returncode=0,
+            stdout=json.dumps(doc_payload).encode("utf-8"),
+            stderr=b"",
+        )
+    )
+    app = _build_app(SwiftCLIService(subprocess_runner=runner))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        res = await client.post(
+            "/v1/vision/document",
+            files={"file": ("invoice.png", b"fake-doc-image", "image/png")},
+        )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["paragraphs"]) == 1
+    assert body["tables"][0]["rows"][1][0]["text"] == "Apple"
+    assert body["lists"][0]["items"][0] == {"marker": "-", "text": "Paid"}
+
+    cmd = runner.calls[0]
+    assert cmd[:2] == [CLI_PATH, "document"]
+    assert runner.observed_input_exists == [True]
+    assert not Path(cmd[2]).exists()
+
+
+async def test_rest_documents_pdf_with_pages_and_ocr_fallback() -> None:
+    pdf_payload = {
+        "ok": True,
+        "data": {
+            "page_count": 5,
+            "text": "Page 1 text\nScanned page 2",
+            "pages": [
+                {"page_number": 1, "text": "Page 1 text", "used_ocr": False},
+                {"page_number": 2, "text": "Scanned page 2", "used_ocr": True},
+            ],
+            "metadata": {
+                "title": "Annual Report",
+                "author": "Apple FM",
+                "subject": None,
+                "creator": "Pages",
+                "producer": "macOS Quartz",
+            },
+        },
+    }
+    runner = DocFakeSubprocessRunner(
+        lambda _args: SubprocessResult(
+            returncode=0,
+            stdout=json.dumps(pdf_payload).encode("utf-8"),
+            stderr=b"",
+        )
+    )
+    app = _build_app(SwiftCLIService(subprocess_runner=runner))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        res = await client.post(
+            "/v1/documents/pdf",
+            files={"file": ("report.pdf", b"%PDF-1.4 fake", "application/pdf")},
+            data={
+                "pages": "1-2",
+                "ocr_fallback": "true",
+                "langs": "zh-Hant, en-US",
+            },
+        )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["page_count"] == 5
+    assert body["pages"][1]["used_ocr"] is True
+    assert body["metadata"]["title"] == "Annual Report"
+
+    cmd = runner.calls[0]
+    assert cmd[:2] == [CLI_PATH, "pdf"]
+    assert cmd[2].endswith(".pdf")
+    assert cmd[3:] == ["--pages", "1-2", "--ocr-fallback", "--langs", "zh-Hant,en-US"]
+    assert runner.observed_input_exists == [True]
+    assert not Path(cmd[2]).exists()
+
+
+async def test_rest_documents_pdf_error_and_temp_cleanup() -> None:
+    err_payload = {
+        "ok": False,
+        "error": {"code": "INVALID_PDF", "message": "Failed to open PDF document"},
+    }
+    runner = DocFakeSubprocessRunner(
+        lambda _args: SubprocessResult(
+            returncode=1,
+            stdout=json.dumps(err_payload).encode("utf-8"),
+            stderr=b"",
+        )
+    )
+    app = _build_app(SwiftCLIService(subprocess_runner=runner))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        res = await client.post(
+            "/v1/documents/pdf",
+            files={"file": ("corrupt.pdf", b"not-a-pdf", "application/pdf")},
+        )
+
+    assert res.status_code == 400
+    assert res.json()["detail"]["code"] == "INVALID_PDF"
+    assert not Path(runner.calls[0][2]).exists()
+
+
+async def test_mcp_parse_document_and_extract_pdf_with_whitelist(tmp_path: Path) -> None:
+    allowed_dir = tmp_path / "docs"
+    forbidden_dir = tmp_path / "private"
+    allowed_dir.mkdir()
+    forbidden_dir.mkdir()
+
+    doc_img = allowed_dir / "page.png"
+    doc_img.write_bytes(b"png")
+    pdf_file = allowed_dir / "manual.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4")
+    secret_pdf = forbidden_dir / "secret.pdf"
+    secret_pdf.write_bytes(b"%PDF-1.4")
+
+    def handler(args: Sequence[str]) -> SubprocessResult:
+        if args[1] == "document":
+            data = {
+                "text": "Heading",
+                "paragraphs": [{"text": "Heading", "bounding_box": {"x": 0, "y": 0, "width": 1, "height": 1}}],
+                "tables": [],
+                "lists": [],
+            }
+        elif args[1] == "pdf":
+            data = {
+                "page_count": 2,
+                "text": "Manual text",
+                "pages": [{"page_number": 1, "text": "Manual text", "used_ocr": False}],
+                "metadata": {"title": "Manual"},
+            }
+        else:
+            raise AssertionError(f"Unexpected command: {args}")
+        return SubprocessResult(
+            returncode=0,
+            stdout=json.dumps({"ok": True, "data": data}).encode("utf-8"),
+            stderr=b"",
+        )
+
+    runner = DocFakeSubprocessRunner(handler)
+    mcp = _build_mcp(SwiftCLIService(subprocess_runner=runner, allowed_paths=[allowed_dir]))
+
+    async with Client(mcp) as client:
+        tools = {t.name for t in await client.list_tools()}
+        assert {"parse_document", "extract_pdf"} <= tools
+
+        doc_res = await client.call_tool("parse_document", {"image_path": str(doc_img)})
+        assert json.loads(doc_res.content[0].text)["text"] == "Heading"
+
+        pdf_res = await client.call_tool(
+            "extract_pdf",
+            {"pdf_path": str(pdf_file), "pages": "1", "ocr_fallback": True},
+        )
+        assert json.loads(pdf_res.content[0].text)["metadata"]["title"] == "Manual"
+
+        with pytest.raises(ToolError, match="PATH_NOT_ALLOWED"):
+            await client.call_tool("extract_pdf", {"pdf_path": str(secret_pdf)})
+
+    assert len(runner.calls) == 2
+    assert runner.calls[1][2:] == [str(pdf_file.resolve()), "--pages", "1", "--ocr-fallback"]

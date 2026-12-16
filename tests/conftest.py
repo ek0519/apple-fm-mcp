@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from typing import Any
 
-from apple_fm_gateway.backends import FMAvailability, SubprocessResult
+from apple_fm_gateway.backends import (
+    FMAvailability,
+    FMChatMessage,
+    FMChatResult,
+    FMModelInfo,
+    FMTokenUsage,
+    FMToolDefinition,
+    SubprocessResult,
+)
 
 
 class FakeFMBackend:
@@ -27,6 +36,44 @@ class FakeFMBackend:
             sdk_installed=self.sdk_installed,
             reason=self.reason,
         )
+
+    async def get_model_info(self) -> FMModelInfo:
+        return FMModelInfo(
+            id="apple-on-device",
+            variant="system",
+            context_size=4096,
+        )
+
+    async def count_tokens(self, text: str) -> int:
+        return len(text.split())
+
+    async def generate_chat(
+        self,
+        messages: Sequence[FMChatMessage],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        response_format: dict[str, Any] | None = None,
+        tools: Sequence[FMToolDefinition] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+    ) -> FMChatResult:
+        return FMChatResult(
+            text="ok",
+            model="apple-on-device",
+            usage=FMTokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+        )
+
+    async def stream_chat(
+        self,
+        messages: Sequence[FMChatMessage],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        response_format: dict[str, Any] | None = None,
+        tools: Sequence[FMToolDefinition] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+    ) -> AsyncIterator[str]:
+        yield "ok"
 
 
 class FakeSubprocessRunner:
