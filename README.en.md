@@ -114,10 +114,10 @@ uv run pytest -m macos -v
 #### Local macOS Real-Device Tests (`uv run pytest -m macos -v` + Live CLI/Browser Verification)
 - [x] Swift `apple-cli` Release build & execution: `ocr`, `barcode`, `remove-bg`, `pdf` (including scanned `--ocr-fallback`)
 - [x] macOS built-in CLIs: `say` + `afconvert` (TTS), `mdfind` / `mdls` (Spotlight), `textutil` (doc conversion), `sips` (image processing)
-- [ ] Apple Foundation Models real local inference (`apple-fm-sdk`): `SystemLanguageModel().is_available()` returned `(False, 2)` on external boot drive (`1 skipped`); pending re-test of `/v1/models`, `/v1/tokens/count`, `/v1/chat/completions` after booting from the **Mac internal drive**
+- [ ] Apple Foundation Models real local inference (`apple-fm-sdk`): `SystemLanguageModel().is_available()` returned `(False, 2)` on external boot drive; on the current macOS 27.2 host without `/Applications/Xcode.app` (CommandLineTools only), `apple-fm-sdk` cannot be compiled yet (`1 skipped`); pending re-test of `/v1/models`, `/v1/tokens/count`, `/v1/chat/completions` with Xcode + Apple Intelligence enabled on the **Mac internal drive**
 - [x] Swift `apple-cli document` (`RecognizeDocumentsRequest`) real table & paragraph parsing (verified 3×2 table & paragraphs in Scalar T13)
-- [ ] macOS desktop automation real TCC permission flow: `take_screenshot` (`screencapture`), `run_shortcut` (`shortcuts`), `clipboard_read` / `clipboard_write`
-- [x] Scalar `/docs` browser E2E verification (12/12 non-LLM endpoints `200 OK`; LLM endpoints returned `503 model_unavailable` on external drive; see [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) and [docs/e2e-api-test-report.pdf](docs/e2e-api-test-report.pdf))
+- [x] macOS desktop automation & MCP 17-tool E2E verification: `take_screenshot` (442 KB PNG + 79-line `ocr_image` pipeline), `clipboard_read` / `clipboard_write`, `run_shortcut` error handling, and `path_access_denied` whitelist enforcement (14/14 non-LLM MCP tools verified; see [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md))
+- [x] Scalar `/docs` browser E2E verification (non-LLM endpoints `200 OK`; LLM endpoints returned `503 model_unavailable`; see [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) and [docs/e2e-api-test-report.pdf](docs/e2e-api-test-report.pdf))
 
 ---
 
@@ -139,3 +139,4 @@ uv run pytest -m macos -v
 ### Project Docs & Reports
 - System Spec: [docs/spec.md](docs/spec.md)
 - Scalar `/docs` E2E Test Report: [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) | [PDF](docs/e2e-api-test-report.pdf)
+- MCP Server E2E Test Report: [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)

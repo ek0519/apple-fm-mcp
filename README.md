@@ -114,10 +114,10 @@ uv run pytest -m macos -v
 #### 本機實機測試（macOS 環境：`uv run pytest -m macos -v` + CLI 實測）
 - [x] Swift `apple-cli` Release 編譯與執行：`ocr`、`barcode`、`remove-bg`、`pdf`（含掃描頁 `--ocr-fallback`）
 - [x] macOS 內建 CLI：`say` + `afconvert`（TTS）、`mdfind` / `mdls`（Spotlight）、`textutil`（文件轉檔）、`sips`（圖片處理）
-- [ ] Apple Foundation Models 真實本地模型推論（`apple-fm-sdk`）：目前外接硬碟開機環境 `SystemLanguageModel().is_available()` 回傳 `(False, 2)`（`1 skipped`），待切回 **Mac 內建硬碟**並啟用 Apple Intelligence 後實測 `/v1/models`、`/v1/tokens/count`、`/v1/chat/completions`
+- [ ] Apple Foundation Models 真實本地模型推論（`apple-fm-sdk`）：外接硬碟開機環境 `SystemLanguageModel().is_available()` 回傳 `(False, 2)`；目前 macOS 27.2 測試機因僅安裝 CommandLineTools、缺少 `/Applications/Xcode.app` 而無法編譯安裝 `apple-fm-sdk`（`1 skipped`），待安裝 Xcode 並於 **Mac 內建硬碟**啟用 Apple Intelligence 後實測 `/v1/models`、`/v1/tokens/count`、`/v1/chat/completions`
 - [x] Swift `apple-cli document`（`RecognizeDocumentsRequest`）實機表格與段落解析效果驗證（Scalar T13 實測通過 3×2 表格與段落解析）
-- [ ] macOS 桌面自動化真實權限流程：`take_screenshot`（`screencapture`）、`run_shortcut`（`shortcuts`）、`clipboard_read` / `clipboard_write`
-- [x] Scalar `/docs` 瀏覽器端到端實測（非 LLM 端點 12/12 全數 `200 OK`；LLM 端點因外接硬碟開機回傳 `503 model_unavailable`，詳見 [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) 與 [docs/e2e-api-test-report.pdf](docs/e2e-api-test-report.pdf)）
+- [x] macOS 桌面自動化與 MCP 17 工具實機驗證：`take_screenshot`（實測擷取 442 KB PNG + `ocr_image` 辨識 79 行）、`clipboard_read` / `clipboard_write`、`run_shortcut` 錯誤捕捉、路徑白名單 `path_access_denied`（非 LLM 14/14 MCP 工具全數通過，詳見 [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)）
+- [x] Scalar `/docs` 瀏覽器端到端實測（非 LLM 端點全數 `200 OK`；LLM 端點回傳 `503 model_unavailable`，詳見 [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) 與 [docs/e2e-api-test-report.pdf](docs/e2e-api-test-report.pdf)）
 
 ---
 
@@ -139,3 +139,4 @@ uv run pytest -m macos -v
 ### 專案規格與文件
 - 系統規格書：[docs/spec.md](docs/spec.md)
 - Scalar `/docs` 實測報告：[docs/e2e-api-test-report.md](docs/e2e-api-test-report.md)
+- MCP Server 實機測試報告：[docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)
