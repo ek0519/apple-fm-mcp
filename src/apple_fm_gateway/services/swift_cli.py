@@ -6,7 +6,7 @@ import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -111,6 +111,8 @@ class PDFPageResult(BaseModel):
     page_number: int
     text: str
     used_ocr: bool = False
+    detected_type: str = "digital"
+    extraction_method: str = "digital"
 
 
 class PDFMetadata(BaseModel):
@@ -130,6 +132,27 @@ class PDFResponse(BaseModel):
     text: str
     pages: list[PDFPageResult] = Field(default_factory=list)
     metadata: PDFMetadata = Field(default_factory=PDFMetadata)
+    detected_type: str = "digital"
+    extraction_method: str = "digital"
+
+
+class DocumentExtractResponse(BaseModel):
+    """Unified extraction result for PDFs and images."""
+
+    file_type: Literal["pdf", "image"]
+    requested_mode: PDFMode
+    detected_type: Literal["digital", "scanned", "mixed", "image"]
+    extraction_method: Literal["digital", "ocr", "mixed"]
+    text: str
+    page_count: int
+    pages: list[PDFPageResult] = Field(default_factory=list)
+    metadata: PDFMetadata | None = None
+    ocr_lines: list[OCRLine] | None = None
+
+
+PDFMode = Literal["auto", "digital", "ocr"]
+_VALID_PDF_MODES = frozenset({"auto", "digital", "ocr"})
+DEFAULT_APPLE_CLI_TIMEOUT = 120.0
 
 
 class SwiftCLIError(Exception):
@@ -177,10 +200,75 @@ _ERROR_STATUS_MAP: dict[str, int] = {
     "INVALID_ARGUMENTS": 400,
     "INVALID_PDF": 400,
     "NO_FOREGROUND_FOUND": 400,
+    "UNSUPPORTED_FILE_TYPE": 400,
     "FILE_NOT_FOUND": 404,
     "UNKNOWN_SUBCOMMAND": 400,
     "UNSUPPORTED_OS": 501,
 }
+
+_IMAGE_EXTENSIONS = frozenset(
+    {".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif"}
+)
+_HEIF_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1"})
+
+
+def _validate_pdf_options(mode: PDFMode | None, min_digital_chars: int) -> None:
+    if mode is not None and mode not in _VALID_PDF_MODES:
+        raise SwiftCLIError(
+            "INVALID_ARGUMENTS",
+            f"Invalid PDF mode '{mode}'. Expected one of: auto, digital, ocr",
+            status_code=400,
+        )
+    if min_digital_chars < 0:
+        raise SwiftCLIError(
+            "INVALID_ARGUMENTS",
+            f"min_digital_chars must be >= 0, got {min_digital_chars}",
+            status_code=400,
+        )
+
+
+def _detect_document_file_type(
+    file_path: Path,
+    *,
+    content_type: str | None = None,
+) -> Literal["pdf", "image"]:
+    """Detect whether ``file_path`` is a PDF or image, preferring magic bytes."""
+    header = b""
+    if file_path.is_file():
+        with file_path.open("rb") as handle:
+            header = handle.read(16)
+
+    if header.startswith(b"%PDF-"):
+        return "pdf"
+    if (
+        header.startswith(b"\x89PNG\r\n\x1a\n")
+        or header.startswith(b"\xff\xd8\xff")
+        or header.startswith((b"GIF87a", b"GIF89a"))
+        or header.startswith((b"II*\x00", b"MM\x00*"))
+        or header.startswith(b"BM")
+        or (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP")
+        or (len(header) >= 12 and header[4:8] == b"ftyp" and header[8:12] in _HEIF_BRANDS)
+    ):
+        return "image"
+
+    suffix = file_path.suffix.lower()
+    if suffix == ".pdf":
+        return "pdf"
+    if suffix in _IMAGE_EXTENSIONS:
+        return "image"
+
+    if content_type:
+        mime = content_type.split(";", 1)[0].strip().lower()
+        if mime == "application/pdf":
+            return "pdf"
+        if mime.startswith("image/"):
+            return "image"
+
+    raise SwiftCLIError(
+        "UNSUPPORTED_FILE_TYPE",
+        f"Unsupported file type for '{file_path.name}'; expected a PDF or image file",
+        status_code=400,
+    )
 
 
 def _parse_allowed_paths(
@@ -198,6 +286,18 @@ def _parse_allowed_paths(
     )
 
 
+def _resolve_timeout(timeout: float | None) -> float:
+    if timeout is not None:
+        return float(timeout)
+    env_val = os.environ.get("APPLE_CLI_TIMEOUT", "").strip()
+    if env_val:
+        parsed = float(env_val)
+        if parsed <= 0:
+            raise ValueError("APPLE_CLI_TIMEOUT must be a positive number")
+        return parsed
+    return DEFAULT_APPLE_CLI_TIMEOUT
+
+
 class SwiftCLIService:
     """Async service managing ``apple-cli`` subprocess calls, timeouts, and path checks."""
 
@@ -206,13 +306,18 @@ class SwiftCLIService:
         subprocess_runner: SubprocessRunner,
         *,
         cli_path: str | None = None,
-        timeout: float = 30.0,
+        timeout: float | None = None,
         allowed_paths: Sequence[str | Path] | None = None,
     ) -> None:
         self._subprocess_runner = subprocess_runner
         self._cli_path = cli_path or os.environ.get("APPLE_CLI_PATH")
-        self._timeout = timeout
+        self._timeout = _resolve_timeout(timeout)
         self._allowed_paths: tuple[Path, ...] = _parse_allowed_paths(allowed_paths)
+
+    @property
+    def timeout(self) -> float:
+        """Configured subprocess timeout in seconds."""
+        return self._timeout
 
     @property
     def allowed_paths(self) -> tuple[Path, ...]:
@@ -353,11 +458,19 @@ class SwiftCLIService:
         pages: str | None = None,
         ocr_fallback: bool = False,
         langs: Sequence[str] | None = None,
+        mode: PDFMode | None = None,
+        min_digital_chars: int = 20,
     ) -> PDFResponse:
         """Extract text, page count, and metadata from ``pdf_path``."""
+        _validate_pdf_options(mode, min_digital_chars)
+
         args = ["pdf", str(pdf_path)]
         if pages and pages.strip():
             args.extend(["--pages", pages.strip()])
+        if mode is not None:
+            args.extend(["--mode", mode])
+        if min_digital_chars != 20:
+            args.extend(["--min-digital-chars", str(min_digital_chars)])
         if ocr_fallback:
             args.append("--ocr-fallback")
         if langs:
@@ -366,3 +479,58 @@ class SwiftCLIService:
                 args.extend(["--langs", ",".join(cleaned)])
         data = await self._run_json_command(args)
         return PDFResponse.model_validate(data)
+
+    async def extract_document(
+        self,
+        file_path: str | Path,
+        *,
+        mode: PDFMode = "auto",
+        pages: str | None = None,
+        langs: Sequence[str] | None = None,
+        min_digital_chars: int = 20,
+        content_type: str | None = None,
+    ) -> DocumentExtractResponse:
+        """Extract text and metadata from a PDF or image file."""
+        _validate_pdf_options(mode, min_digital_chars)
+        path = Path(file_path)
+        file_type = _detect_document_file_type(path, content_type=content_type)
+        if file_type == "pdf":
+            pdf_res = await self.extract_pdf(
+                path,
+                pages=pages,
+                langs=langs,
+                mode=mode,
+                min_digital_chars=min_digital_chars,
+            )
+            return DocumentExtractResponse(
+                file_type="pdf",
+                requested_mode=mode,
+                detected_type=pdf_res.detected_type,  # type: ignore[arg-type]
+                extraction_method=pdf_res.extraction_method,  # type: ignore[arg-type]
+                text=pdf_res.text,
+                page_count=pdf_res.page_count,
+                pages=pdf_res.pages,
+                metadata=pdf_res.metadata,
+                ocr_lines=None,
+            )
+
+        ocr_res = await self.ocr(path, langs=langs)
+        return DocumentExtractResponse(
+            file_type="image",
+            requested_mode=mode,
+            detected_type="image",
+            extraction_method="ocr",
+            text=ocr_res.text,
+            page_count=1,
+            pages=[
+                PDFPageResult(
+                    page_number=1,
+                    text=ocr_res.text,
+                    used_ocr=True,
+                    detected_type="image",
+                    extraction_method="ocr",
+                )
+            ],
+            metadata=None,
+            ocr_lines=ocr_res.lines,
+        )

@@ -16,8 +16,8 @@
 2. 確認目前系統為 Apple Silicon macOS 26.0+，檢查 `git`、`uv`、Swift 工具鏈、是否從 Mac 內建硬碟開機、Apple Intelligence 是否已啟用，以及 `/Applications/Xcode.app`（Xcode 26.0+）是否已安裝且完成授權（若缺少 `uv` 等 CLI 工具請協助安裝或提示我）。
 3. 在專案根目錄執行 `uv sync` 安裝依賴；若 `/Applications/Xcode.app`（Xcode 26.0+）已安裝且完成授權，接著執行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`。若尚未安裝完整版 Xcode，請先跳過 `apple-fm-sdk` 並提示我之後可從 App Store 安裝 Xcode 並開啟一次以啟用本地 LLM，不要中斷，繼續完成其餘工具的安裝與啟動。
 4. 進入 `swift/apple-cli` 執行 `swift build -c release` 編譯 `apple-cli` 原生執行檔，完成後回到專案根目錄。
-5. 執行 `uv run pytest -m "not macos" -v` 確認合約測試全數通過。
-6. 使用 `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000` 在背景啟動服務，確認 `GET http://127.0.0.1:8000/health` 正常後，回報各功能可用狀態，並提供我 Scalar API 文件網址 `http://127.0.0.1:8000/docs` 與 MCP 端點 `http://127.0.0.1:8000/mcp/`。
+5. 執行 `uv run --no-sync pytest -m "not macos" -v` 確認合約測試全數通過。
+6. 使用 `uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000` 在背景啟動服務，確認 `GET http://127.0.0.1:8000/health` 正常後，回報各功能可用狀態，並提供我 Scalar API 文件網址 `http://127.0.0.1:8000/docs` 與 MCP 端點 `http://127.0.0.1:8000/mcp/`。
 ```
 
 ---
@@ -46,6 +46,8 @@ uv sync
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk
 ```
 
+> **注意**：`apple-fm-sdk` 未列入 `pyproject.toml` 鎖定依賴，安裝後請在 `uv run` 指令加上 `--no-sync`（例如 `uv run --no-sync ...`），避免 `uv` 自動將其從 `.venv` 移除。
+
 ### 2. 編譯 Swift CLI (`apple-cli`)
 
 ```bash
@@ -59,13 +61,21 @@ cd ../..
 ### 3. 啟動服務
 
 ```bash
-uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
+uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 ```
 
 啟動後可存取：
 - **Scalar 互動式 API 文件**：`http://127.0.0.1:8000/docs`
 - **健康檢查**：`http://127.0.0.1:8000/health`
 - **MCP Server (HTTP)**：`http://127.0.0.1:8000/mcp/`
+
+---
+
+## 文件擷取（PDF / 圖片）與環境變數
+
+- **統一文件擷取（REST `POST /v1/documents/extract` / MCP `extract_document`）**：同時支援 PDF 與圖片；提供 `mode`（`auto`｜`digital`｜`ocr`，預設 `auto`）、`min_digital_chars`（預設 `20`）、`pages` 與 `langs` 選項（圖片不論 `mode` 一律使用 OCR）。
+- **PDF 擷取（REST `POST /v1/documents/pdf` / MCP `extract_pdf`）**：新增 `mode` 與 `min_digital_chars`（預設 `20`）選項，並向下相容既有 `ocr_fallback`（預設 `false`）。
+- **環境變數**：`APPLE_CLI_TIMEOUT` 可設定 `apple-cli` 執行逾時秒數（預設 `120` 秒，供多頁 OCR 使用）；`APPLE_CLI_PATH` 可覆寫執行檔路徑。
 
 ---
 
@@ -125,3 +135,4 @@ uv run pytest -m macos -v
 - Scalar `/docs` 實測報告：[docs/e2e-api-test-report.md](docs/e2e-api-test-report.md)
 - 本地 LLM（`apple-fm-sdk`）實機驗測報告：[docs/llm-e2e-test-report.md](docs/llm-e2e-test-report.md)
 - MCP Server 實機測試報告：[docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)
+- 14 頁 PDF（Digital vs. Vision OCR）效能驗測報告：[docs/pdf-ocr-e2e-test-report.md](docs/pdf-ocr-e2e-test-report.md)

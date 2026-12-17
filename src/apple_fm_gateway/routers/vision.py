@@ -13,8 +13,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from apple_fm_gateway.backends import AsyncSubprocessRunner
 from apple_fm_gateway.services.swift_cli import (
     BarcodeResponse,
+    DocumentExtractResponse,
     DocumentResponse,
     OCRResponse,
+    PDFMode,
     PDFResponse,
     SwiftCLIError,
     SwiftCLIService,
@@ -50,6 +52,13 @@ async def _uploaded_temp_file(upload: UploadFile) -> AsyncIterator[Path]:
             tmp_path.unlink(missing_ok=True)
 
 
+def _parse_langs(langs: str | None) -> list[str] | None:
+    if not langs:
+        return None
+    parsed = [item.strip() for item in langs.split(",") if item.strip()]
+    return parsed or None
+
+
 def _raise_http_error(exc: SwiftCLIError) -> HTTPException:
     return HTTPException(
         status_code=exc.status_code,
@@ -64,11 +73,7 @@ async def vision_ocr(
     service: SwiftCLIService = Depends(get_swift_cli_service),
 ) -> OCRResponse:
     """Extract text, lines, bounding boxes, and confidence scores from an uploaded image."""
-    parsed_langs = (
-        [item.strip() for item in langs.split(",") if item.strip()]
-        if langs
-        else None
-    )
+    parsed_langs = _parse_langs(langs)
     async with _uploaded_temp_file(file) as tmp_path:
         try:
             return await service.ocr(tmp_path, langs=parsed_langs)
@@ -144,14 +149,12 @@ async def documents_pdf(
     pages: str | None = Form(default=None),
     ocr_fallback: bool = Form(default=False),
     langs: str | None = Form(default=None),
+    mode: PDFMode | None = Form(default=None),
+    min_digital_chars: int = Form(default=20, ge=0),
     service: SwiftCLIService = Depends(get_swift_cli_service),
 ) -> PDFResponse:
     """Extract text, page count, and metadata from an uploaded PDF file."""
-    parsed_langs = (
-        [item.strip() for item in langs.split(",") if item.strip()]
-        if langs
-        else None
-    )
+    parsed_langs = _parse_langs(langs)
     async with _uploaded_temp_file(file) as tmp_path:
         try:
             return await service.extract_pdf(
@@ -159,6 +162,37 @@ async def documents_pdf(
                 pages=pages,
                 ocr_fallback=ocr_fallback,
                 langs=parsed_langs,
+                mode=mode,
+                min_digital_chars=min_digital_chars,
+            )
+        except SwiftCLIError as exc:
+            raise _raise_http_error(exc) from exc
+
+
+@router.post(
+    "/v1/documents/extract",
+    response_model=DocumentExtractResponse,
+    tags=["Documents"],
+)
+async def documents_extract(
+    file: UploadFile = File(...),
+    mode: PDFMode = Form(default="auto"),
+    pages: str | None = Form(default=None),
+    langs: str | None = Form(default=None),
+    min_digital_chars: int = Form(default=20, ge=0),
+    service: SwiftCLIService = Depends(get_swift_cli_service),
+) -> DocumentExtractResponse:
+    """Extract text and metadata from an uploaded PDF or image."""
+    parsed_langs = _parse_langs(langs)
+    async with _uploaded_temp_file(file) as tmp_path:
+        try:
+            return await service.extract_document(
+                tmp_path,
+                mode=mode,
+                pages=pages,
+                langs=parsed_langs,
+                min_digital_chars=min_digital_chars,
+                content_type=file.content_type,
             )
         except SwiftCLIError as exc:
             raise _raise_http_error(exc) from exc

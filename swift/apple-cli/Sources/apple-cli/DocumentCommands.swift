@@ -52,15 +52,25 @@ struct DocumentParseResult: Encodable {
     let lists: [DocumentList]
 }
 
+enum PDFExtractionMode: String {
+    case auto
+    case digital
+    case ocr
+}
+
 struct PDFPageResult: Encodable {
     let pageNumber: Int
     let text: String
     let usedOcr: Bool
+    let detectedType: String
+    let extractionMethod: String
 
     enum CodingKeys: String, CodingKey {
         case pageNumber = "page_number"
         case text
         case usedOcr = "used_ocr"
+        case detectedType = "detected_type"
+        case extractionMethod = "extraction_method"
     }
 }
 
@@ -77,12 +87,16 @@ struct PDFExtractResult: Encodable {
     let text: String
     let pages: [PDFPageResult]
     let metadata: PDFMetadata
+    let detectedType: String
+    let extractionMethod: String
 
     enum CodingKeys: String, CodingKey {
         case pageCount = "page_count"
         case text
         case pages
         case metadata
+        case detectedType = "detected_type"
+        case extractionMethod = "extraction_method"
     }
 }
 
@@ -174,11 +188,13 @@ enum DocumentCommands {
         guard let pdfPath = args.first, !pdfPath.hasPrefix("-") else {
             throw CLIError(
                 code: "INVALID_ARGUMENTS",
-                message: "Usage: apple-cli pdf <pdf_path> [--pages 1-3,5] [--ocr-fallback] [--langs zh-Hant,zh-Hans,en-US]"
+                message: "Usage: apple-cli pdf <pdf_path> [--pages 1-3,5] [--mode auto|digital|ocr] [--min-digital-chars 20] [--ocr-fallback] [--langs zh-Hant,zh-Hans,en-US]"
             )
         }
 
         var pagesSpec: String?
+        var mode: PDFExtractionMode?
+        var minDigitalChars = 20
         var ocrFallback = false
         var languages = ["zh-Hant", "zh-Hans", "en-US"]
 
@@ -191,6 +207,26 @@ enum DocumentCommands {
                     throw CLIError(code: "INVALID_ARGUMENTS", message: "--pages requires a range string")
                 }
                 pagesSpec = args[index + 1]
+                index += 2
+            case "--mode":
+                guard index + 1 < args.count, let parsedMode = PDFExtractionMode(rawValue: args[index + 1]) else {
+                    throw CLIError(
+                        code: "INVALID_ARGUMENTS",
+                        message: "--mode must be one of: auto, digital, ocr"
+                    )
+                }
+                mode = parsedMode
+                index += 2
+            case "--min-digital-chars":
+                guard index + 1 < args.count,
+                      let parsedMinChars = Int(args[index + 1]),
+                      parsedMinChars >= 0 else {
+                    throw CLIError(
+                        code: "INVALID_ARGUMENTS",
+                        message: "--min-digital-chars must be a non-negative integer"
+                    )
+                }
+                minDigitalChars = parsedMinChars
                 index += 2
             case "--ocr-fallback":
                 ocrFallback = true
@@ -212,6 +248,8 @@ enum DocumentCommands {
             }
         }
 
+        let effectiveMode: PDFExtractionMode = mode ?? (ocrFallback ? .auto : .digital)
+
         let pdfURL = try validateInputFile(path: pdfPath)
         guard let document = PDFDocument(url: pdfURL) else {
             throw CLIError(code: "INVALID_PDF", message: "Failed to open PDF document: \(pdfPath)")
@@ -228,21 +266,42 @@ enum DocumentCommands {
             guard let page = document.page(at: pageNumber - 1) else {
                 continue
             }
-            var text = page.string ?? ""
-            var usedOcr = false
+            let embeddedText = page.string ?? ""
+            let nonWhitespaceCount = embeddedText.unicodeScalars.filter {
+                !CharacterSet.whitespacesAndNewlines.contains($0)
+            }.count
+            let detectedType = nonWhitespaceCount < minDigitalChars ? "scanned" : "digital"
 
-            if ocrFallback && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if let ocrText = try ocrPDFPage(page, languages: languages) {
-                    text = ocrText
-                    usedOcr = true
-                }
+            let shouldUseOcr: Bool
+            switch effectiveMode {
+            case .digital:
+                shouldUseOcr = false
+            case .ocr:
+                shouldUseOcr = true
+            case .auto:
+                shouldUseOcr = (detectedType == "scanned")
+            }
+
+            let text: String
+            let usedOcr: Bool
+            let extractionMethod: String
+            if shouldUseOcr {
+                text = try ocrPDFPage(page, languages: languages) ?? ""
+                usedOcr = true
+                extractionMethod = "ocr"
+            } else {
+                text = embeddedText
+                usedOcr = false
+                extractionMethod = "digital"
             }
 
             pageResults.append(
                 PDFPageResult(
                     pageNumber: pageNumber,
                     text: text,
-                    usedOcr: usedOcr
+                    usedOcr: usedOcr,
+                    detectedType: detectedType,
+                    extractionMethod: extractionMethod
                 )
             )
             if !text.isEmpty {
@@ -263,8 +322,21 @@ enum DocumentCommands {
             pageCount: pageCount,
             text: pageTexts.joined(separator: "\n"),
             pages: pageResults,
-            metadata: metadata
+            metadata: metadata,
+            detectedType: summarizeClassification(pageResults.map(\.detectedType)),
+            extractionMethod: summarizeClassification(pageResults.map(\.extractionMethod))
         )
+    }
+
+    private static func summarizeClassification(_ values: [String]) -> String {
+        let unique = Set(values)
+        if unique.count == 1, let single = unique.first {
+            return single
+        }
+        if unique.count > 1 {
+            return "mixed"
+        }
+        return "digital"
     }
 
     private static func parsePageSelection(_ spec: String?, maxPages: Int) throws -> [Int] {
