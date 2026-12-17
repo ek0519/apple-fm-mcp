@@ -15,3 +15,17 @@ Local Apple Foundation Models (`apple-fm-sdk`) gateway exposing an OpenAI-compat
 - Match standard OpenAI API request/response schemas and streaming SSE format so standard OpenAI clients work out of the box.
 - Configure FastAPI to serve Scalar as the interactive API documentation UI.
 - Keep `README.md` (Traditional Chinese, primary) and `README.en.md` (English) synchronized whenever features, setup steps, or test statuses change.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs for this repo are tracked in GitHub Issues (`ek0519/apple-fm-mcp`) via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses the five default canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See `docs/agents/domain.md`.
