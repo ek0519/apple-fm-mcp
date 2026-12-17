@@ -16,8 +16,8 @@ Please inspect this Mac and set up Apple FM Local Gateway end-to-end (clone, ins
 2. Verify the machine is Apple Silicon running macOS 26.0+, and check `git`, `uv`, the Swift toolchain, internal boot drive, Apple Intelligence status, and whether `/Applications/Xcode.app` (Xcode 26.0+) is installed with its license accepted (install missing CLI tools like `uv` or let me know what needs action).
 3. From the project root, run `uv sync` to install dependencies. If `/Applications/Xcode.app` (Xcode 26.0+) is installed and ready, also install `apple-fm-sdk` with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`. If full Xcode is not installed yet, skip `apple-fm-sdk` for now, let me know I can install Xcode 26.0+ from the App Store and open it once later to enable local LLM, and continue setting up the remaining tools without stopping.
 4. Enter `swift/apple-cli`, run `swift build -c release` to compile the `apple-cli` native binary, then return to the project root.
-5. Run `uv run pytest -m "not macos" -v` to confirm all contract tests pass.
-6. Start the server in the background with `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000`, verify `GET http://127.0.0.1:8000/health`, summarize the health/capability status, and share the Scalar API docs URL (`http://127.0.0.1:8000/docs`) and MCP endpoint (`http://127.0.0.1:8000/mcp/`).
+5. Run `uv run --no-sync pytest -m "not macos" -v` to confirm all contract tests pass.
+6. Start the server in the background with `uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000`, verify `GET http://127.0.0.1:8000/health`, summarize the health/capability status, and share the Scalar API docs URL (`http://127.0.0.1:8000/docs`) and MCP endpoint (`http://127.0.0.1:8000/mcp/`).
 ```
 
 ---
@@ -46,6 +46,8 @@ To enable real `apple-fm-sdk` locally (specify `DEVELOPER_DIR` if `xcode-select`
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk
 ```
 
+> **Note**: Because `apple-fm-sdk` is not in `pyproject.toml`, pass `--no-sync` to `uv run` afterwards (e.g., `uv run --no-sync ...`) so `uv` does not uninstall it from `.venv`.
+
 ### 2. Build the Swift CLI (`apple-cli`)
 
 ```bash
@@ -59,7 +61,7 @@ The service automatically discovers `swift/apple-cli/.build/release/apple-cli` (
 ### 3. Start the Server
 
 ```bash
-uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
+uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 ```
 
 Available endpoints:
@@ -133,3 +135,4 @@ uv run pytest -m macos -v
 - Scalar `/docs` E2E Test Report: [docs/e2e-api-test-report.md](docs/e2e-api-test-report.md) | [PDF](docs/e2e-api-test-report.pdf)
 - Local LLM (`apple-fm-sdk`) E2E Test Report: [docs/llm-e2e-test-report.md](docs/llm-e2e-test-report.md)
 - MCP Server E2E Test Report: [docs/mcp-e2e-test-report.md](docs/mcp-e2e-test-report.md)
+- 14-Page PDF (Digital vs. Vision OCR) Benchmark Report: [docs/pdf-ocr-e2e-test-report.md](docs/pdf-ocr-e2e-test-report.md)

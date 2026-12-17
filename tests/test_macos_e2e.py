@@ -338,3 +338,42 @@ async def test_macos_real_documents_extract_image_ignores_digital_mode() -> None
     assert body["pages"][0]["used_ocr"] is True
     assert body["metadata"] is None
     assert isinstance(body["ocr_lines"], list)
+
+
+async def test_macos_real_documents_extract_multipage_fixture_digital_and_ocr() -> None:
+    fixture_path = Path(__file__).parent / "fixtures" / "20260524-gift.pdf"
+    pdf_bytes = fixture_path.read_bytes()
+    app = create_app()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+        timeout=120.0,
+    ) as client:
+        digital_res = await client.post(
+            "/v1/documents/extract",
+            files={"file": ("20260524-gift.pdf", pdf_bytes, "application/pdf")},
+            data={"mode": "digital"},
+        )
+        ocr_res = await client.post(
+            "/v1/documents/extract",
+            files={"file": ("20260524-gift.pdf", pdf_bytes, "application/pdf")},
+            data={"mode": "ocr"},
+        )
+
+    assert digital_res.status_code == 200
+    digital_body = digital_res.json()
+    assert digital_body["file_type"] == "pdf"
+    assert digital_body["page_count"] == 14
+    assert digital_body["extraction_method"] == "digital"
+    assert "20260524 禮物" in digital_body["text"]
+    assert all(p["used_ocr"] is False for p in digital_body["pages"])
+
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["file_type"] == "pdf"
+    assert ocr_body["page_count"] == 14
+    assert ocr_body["extraction_method"] == "ocr"
+    assert "20260524 禮物" in ocr_body["text"]
+    assert "所以我們其實不再玄虛。" in ocr_body["pages"][-1]["text"]
+    assert all(p["used_ocr"] is True for p in ocr_body["pages"])
