@@ -7,7 +7,7 @@ from typing import Any
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
-from apple_fm_gateway.services.swift_cli import SwiftCLIError, SwiftCLIService
+from apple_fm_gateway.services.swift_cli import PDFMode, SwiftCLIError, SwiftCLIService
 
 
 def register_vision_tools(mcp: FastMCP, service: SwiftCLIService) -> None:
@@ -66,6 +66,8 @@ def register_vision_tools(mcp: FastMCP, service: SwiftCLIService) -> None:
         pages: str | None = None,
         ocr_fallback: bool = False,
         langs: list[str] | None = None,
+        mode: PDFMode | None = None,
+        min_digital_chars: int = 20,
     ) -> dict[str, Any]:
         """Extract text, page count, and metadata from a local PDF file."""
         try:
@@ -75,6 +77,30 @@ def register_vision_tools(mcp: FastMCP, service: SwiftCLIService) -> None:
                 pages=pages,
                 ocr_fallback=ocr_fallback,
                 langs=langs,
+                mode=mode,
+                min_digital_chars=min_digital_chars,
+            )
+            return result.model_dump()
+        except SwiftCLIError as exc:
+            raise ToolError(f"[{exc.code}] {exc.message}") from exc
+
+    @mcp.tool()
+    async def extract_document(
+        file_path: str,
+        mode: PDFMode = "auto",
+        pages: str | None = None,
+        langs: list[str] | None = None,
+        min_digital_chars: int = 20,
+    ) -> dict[str, Any]:
+        """Extract text and metadata from a local PDF or image file."""
+        try:
+            safe_path = service.validate_allowed_path(file_path, must_exist=True)
+            result = await service.extract_document(
+                safe_path,
+                mode=mode,
+                pages=pages,
+                langs=langs,
+                min_digital_chars=min_digital_chars,
             )
             return result.model_dump()
         except SwiftCLIError as exc:

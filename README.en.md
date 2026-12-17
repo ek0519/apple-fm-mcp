@@ -69,6 +69,14 @@ Available endpoints:
 
 ---
 
+## Document Extraction & Environment Variables
+
+- **Unified Document Extraction (REST `POST /v1/documents/extract` / MCP `extract_document`)**: Supports both PDFs and images; accepts `mode` (`auto` | `digital` | `ocr`, default `auto`), `min_digital_chars` (default `20`), `pages`, and `langs` (images always use OCR regardless of `mode`).
+- **PDF Extraction (REST `POST /v1/documents/pdf` / MCP `extract_pdf`)**: Supports `mode` and `min_digital_chars` (default `20`) while remaining backward-compatible with `ocr_fallback` (default `false`).
+- **Environment Variables**: `APPLE_CLI_TIMEOUT` sets the `apple-cli` subprocess timeout in seconds (default `120`s for multi-page OCR); `APPLE_CLI_PATH` overrides the binary path.
+
+---
+
 ## Development
 
 ### Project Structure

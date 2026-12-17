@@ -69,6 +69,14 @@ uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 
 ---
 
+## 文件擷取（PDF / 圖片）與環境變數
+
+- **統一文件擷取（REST `POST /v1/documents/extract` / MCP `extract_document`）**：同時支援 PDF 與圖片；提供 `mode`（`auto`｜`digital`｜`ocr`，預設 `auto`）、`min_digital_chars`（預設 `20`）、`pages` 與 `langs` 選項（圖片不論 `mode` 一律使用 OCR）。
+- **PDF 擷取（REST `POST /v1/documents/pdf` / MCP `extract_pdf`）**：新增 `mode` 與 `min_digital_chars`（預設 `20`）選項，並向下相容既有 `ocr_fallback`（預設 `false`）。
+- **環境變數**：`APPLE_CLI_TIMEOUT` 可設定 `apple-cli` 執行逾時秒數（預設 `120` 秒，供多頁 OCR 使用）；`APPLE_CLI_PATH` 可覆寫執行檔路徑。
+
+---
+
 ## 開發方式
 
 ### 專案結構
