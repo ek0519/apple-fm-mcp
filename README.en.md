@@ -13,8 +13,8 @@ If you are not familiar with GitHub, Python, or Swift compilation, you don't nee
 ```text
 Please inspect this Mac and set up Apple FM Local Gateway end-to-end (clone, install, build, test, and start):
 1. If this repository is not already in the current directory, run `git clone https://github.com/ek0519/apple-fm-mcp.git` and `cd apple-fm-mcp`.
-2. Verify the machine is Apple Silicon running macOS 26.0+, with git, Xcode 26.0+, uv, and the Swift toolchain installed, and check that it is booted from the Mac internal drive with Apple Intelligence enabled (install missing tools like `uv` or let me know what needs action).
-3. From the project root, run `uv sync` to install dependencies, then install `apple-fm-sdk` with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`.
+2. Verify the machine is Apple Silicon running macOS 26.0+, and check `git`, `uv`, the Swift toolchain, internal boot drive, Apple Intelligence status, and whether `/Applications/Xcode.app` (Xcode 26.0+) is installed with its license accepted (install missing CLI tools like `uv` or let me know what needs action).
+3. From the project root, run `uv sync` to install dependencies. If `/Applications/Xcode.app` (Xcode 26.0+) is installed and ready, also install `apple-fm-sdk` with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`. If full Xcode is not installed yet, skip `apple-fm-sdk` for now, let me know I can install Xcode 26.0+ from the App Store and open it once later to enable local LLM, and continue setting up the remaining tools without stopping.
 4. Enter `swift/apple-cli`, run `swift build -c release` to compile the `apple-cli` native binary, then return to the project root.
 5. Run `uv run pytest -m "not macos" -v` to confirm all contract tests pass.
 6. Start the server in the background with `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000`, verify `GET http://127.0.0.1:8000/health`, summarize the health/capability status, and share the Scalar API docs URL (`http://127.0.0.1:8000/docs`) and MCP endpoint (`http://127.0.0.1:8000/mcp/`).
