@@ -75,7 +75,50 @@ Available endpoints:
 
 - **Unified Document Extraction (REST `POST /v1/documents/extract` / MCP `extract_document`)**: Supports both PDFs and images; accepts `mode` (`auto` | `digital` | `ocr`, default `auto`), `min_digital_chars` (default `20`), `pages`, and `langs` (images always use OCR regardless of `mode`).
 - **PDF Extraction (REST `POST /v1/documents/pdf` / MCP `extract_pdf`)**: Supports `mode` and `min_digital_chars` (default `20`) while remaining backward-compatible with `ocr_fallback` (default `false`).
-- **Environment Variables**: `APPLE_CLI_TIMEOUT` sets the `apple-cli` subprocess timeout in seconds (default `120`s for multi-page OCR); `APPLE_CLI_PATH` overrides the binary path.
+- **Environment Variables**: `APPLE_CLI_TIMEOUT` sets the `apple-cli` subprocess timeout in seconds (default `120`s for multi-page OCR); `APPLE_CLI_PATH` overrides the binary path; `APPLE_FM_ALLOWED_PATHS` configures the colon-separated directory whitelist for MCP local file tools.
+
+---
+
+## REST API & MCP Tools Overview
+
+### System & Health
+| Capability | REST API | MCP Tool | Notes |
+| :--- | :--- | :--- | :--- |
+| Health check & SDK / CLI status | `GET /health` | `health_check` | Reports macOS version, `apple-fm-sdk`, and `apple-cli` readiness |
+| Interactive API docs UI | `GET /docs` | — | Scalar OpenAPI UI |
+
+### Local LLM (Apple Foundation Models)
+| Capability | REST API | MCP Tool | Notes |
+| :--- | :--- | :--- | :--- |
+| List available local models | `GET /v1/models` | `get_model_info` | Returns model ID, `variant`, and `context_size` |
+| Count tokens & remaining context | `POST /v1/tokens/count` | `count_tokens` | Counts tokens against the active model's context window |
+| Chat completions (with tool calling) | `POST /v1/chat/completions` | `chat` | REST supports `stream: true` SSE streaming; MCP is non-streaming |
+
+### Audio / TTS
+| Capability | REST API | MCP Tool | Notes |
+| :--- | :--- | :--- | :--- |
+| Text-to-speech synthesis | `POST /v1/audio/speech` | `text_to_speech` | Supports `wav`, `m4a`, `aiff`, `voice`, and `speed` (MCP returns Base64) |
+
+### Vision & Document Extraction
+| Capability | REST API | MCP Tool | Notes |
+| :--- | :--- | :--- | :--- |
+| Unified document extraction (PDF + image) | `POST /v1/documents/extract` | `extract_document` | Magic-byte detection; supports `mode` (`auto`/`digital`/`ocr`) & `min_digital_chars`; images always use OCR |
+| PDF text extraction & page classification | `POST /v1/documents/pdf` | `extract_pdf` | Per-page classification, `pages`, `langs`, `mode`, and backward-compatible `ocr_fallback` |
+| Image OCR | `POST /v1/vision/ocr` | `ocr_image` | Returns full text, lines, confidence scores, and bounding boxes |
+| Barcode / QR code detection | `POST /v1/vision/barcode` | `detect_barcodes` | Detects barcodes and QR codes in an image |
+| Background removal (transparent PNG) | `POST /v1/vision/remove-bg` | `remove_background` | Removes background and outputs a transparent PNG |
+| Document layout parsing | `POST /v1/vision/document` | `parse_document` | Extracts paragraphs, tables, and lists (`RecognizeDocumentsRequest`) |
+
+### macOS System Tools
+| Capability | REST API | MCP Tool | Notes |
+| :--- | :--- | :--- | :--- |
+| Spotlight search & file metadata | `POST /v1/system/spotlight` | `spotlight_search` | Searches files via `mdfind` and inspects metadata via `mdls` |
+| Document format conversion | `POST /v1/system/convert-doc` | `convert_document` | Converts between `docx`, `rtf`, `html`, and `txt` via `textutil` |
+| Image resize, crop & conversion | `POST /v1/system/resize-image` | `process_image` | Resizes, crops, or converts images via `sips` |
+| Screen capture | — | `take_screenshot` | Captures macOS screenshots via `screencapture` (MCP only) |
+| Run Apple Shortcuts | — | `run_shortcut` | Runs an Apple Shortcut via `shortcuts run` (MCP only) |
+| Read clipboard text | — | `clipboard_read` | Reads text from the macOS clipboard via `pbpaste` (MCP only) |
+| Write clipboard text | — | `clipboard_write` | Writes text to the macOS clipboard via `pbcopy` (MCP only) |
 
 ---
 
