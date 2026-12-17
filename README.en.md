@@ -8,15 +8,16 @@ A local AI gateway running on Apple Silicon Macs (macOS 26.0+): a single **FastA
 
 ## 🤖 Quick-Start Prompt for AI Agents (No GitHub / CLI Experience Needed)
 
-If you are not familiar with GitHub, Python, or Swift compilation, download or clone this repository and paste the prompt below into your AI Coding Agent (such as Antigravity, Cursor, or Claude Code) to inspect, build, test, and start the service automatically:
+If you are not familiar with GitHub, Python, or Swift compilation, you don't need to download anything or touch the terminal manually—just copy and paste the prompt below into your AI Coding Agent (such as Antigravity, Cursor, or Claude Code) to clone, inspect, build, test, and start everything in one go:
 
 ```text
-Please inspect this Mac and automatically set up, build, and start Apple FM Local Gateway:
-1. Verify the machine is Apple Silicon running macOS 26.0+, with Xcode 26.0+, uv, and the Swift toolchain installed, and check whether Apple Intelligence is enabled.
-2. Run `uv sync` to install project dependencies; if installing `apple-fm-sdk`, use `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`.
-3. Enter `swift/apple-cli` and run `swift build -c release` to compile the `apple-cli` native binary.
-4. Run `uv run pytest -m "not macos" -v` to confirm all contract tests pass.
-5. Start the server in the background with `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000`, verify `GET http://127.0.0.1:8000/health`, and share the Scalar API docs URL (`http://127.0.0.1:8000/docs`) and MCP endpoint (`http://127.0.0.1:8000/mcp/`).
+Please inspect this Mac and set up Apple FM Local Gateway end-to-end (clone, install, build, test, and start):
+1. If this repository is not already in the current directory, run `git clone https://github.com/ek0519/apple-fm-mcp.git` and `cd apple-fm-mcp`.
+2. Verify the machine is Apple Silicon running macOS 26.0+, with git, Xcode 26.0+, uv, and the Swift toolchain installed, and check that it is booted from the Mac internal drive with Apple Intelligence enabled (install missing tools like `uv` or let me know what needs action).
+3. From the project root, run `uv sync` to install dependencies, then install `apple-fm-sdk` with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`.
+4. Enter `swift/apple-cli`, run `swift build -c release` to compile the `apple-cli` native binary, then return to the project root.
+5. Run `uv run pytest -m "not macos" -v` to confirm all contract tests pass.
+6. Start the server in the background with `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000`, verify `GET http://127.0.0.1:8000/health`, summarize the health/capability status, and share the Scalar API docs URL (`http://127.0.0.1:8000/docs`) and MCP endpoint (`http://127.0.0.1:8000/mcp/`).
 ```
 
 ---

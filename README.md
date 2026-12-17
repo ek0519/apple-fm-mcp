@@ -8,15 +8,16 @@
 
 ## 🤖 給 AI 的快速啟用 Prompt（不熟 GitHub / 終端機專用）
 
-如果你不熟悉 GitHub、Python 或 Swift 編譯流程，可以直接下載／Clone 本專案後，把下面這段話完整複製貼給你的 AI Coding Agent（例如 Antigravity、Cursor、Claude Code 等），讓 AI 自動幫你完成檢查、安裝與啟動：
+如果你不熟悉 GitHub、Python 或 Swift 編譯流程，不需要手動下載或操作終端機，直接把下面這段話完整複製貼給你的 AI Coding Agent（例如 Antigravity、Cursor、Claude Code 等），讓 AI 一次幫你從 Clone 到啟動全部搞定：
 
 ```text
-請幫我檢查這台 Mac 並自動完成 Apple FM Local Gateway 的安裝、編譯與啟動：
-1. 確認目前系統為 Apple Silicon macOS 26.0+，已安裝 Xcode 26.0+、uv 與 Swift 工具鏈，並檢查 Apple Intelligence 是否已啟用。
-2. 執行 `uv sync` 安裝專案依賴；若需要安裝 `apple-fm-sdk`，請使用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk`。
-3. 進入 `swift/apple-cli` 執行 `swift build -c release` 編譯 `apple-cli` 原生執行檔。
-4. 先執行 `uv run pytest -m "not macos" -v` 確認測試全數通過。
-5. 使用 `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000` 在背景啟動服務，確認 `GET http://127.0.0.1:8000/health` 正常後，提供我 Scalar API 文件網址 `http://127.0.0.1:8000/docs` 與 MCP 端點 `http://127.0.0.1:8000/mcp/`。
+請幫我從頭檢查這台 Mac，並一次完成 Apple FM Local Gateway 的下載、安裝、編譯與啟動：
+1. 若目前目錄尚未下載本專案，請先執行 `git clone https://github.com/ek0519/apple-fm-mcp.git` 並進入 `apple-fm-mcp` 目錄。
+2. 確認目前系統為 Apple Silicon macOS 26.0+，已安裝 git、Xcode 26.0+、uv 與 Swift 工具鏈，並檢查是否從 Mac 內建硬碟開機以及 Apple Intelligence 是否已啟用（若缺少 `uv` 等工具請協助安裝或提示我）。
+3. 在專案根目錄執行 `uv sync` 安裝依賴；接著使用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk` 安裝 `apple-fm-sdk`。
+4. 進入 `swift/apple-cli` 執行 `swift build -c release` 編譯 `apple-cli` 原生執行檔，完成後回到專案根目錄。
+5. 執行 `uv run pytest -m "not macos" -v` 確認合約測試全數通過。
+6. 使用 `uv run uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000` 在背景啟動服務，確認 `GET http://127.0.0.1:8000/health` 正常後，回報各功能可用狀態，並提供我 Scalar API 文件網址 `http://127.0.0.1:8000/docs` 與 MCP 端點 `http://127.0.0.1:8000/mcp/`。
 ```
 
 ---
