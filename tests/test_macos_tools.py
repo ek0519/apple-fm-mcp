@@ -3,20 +3,19 @@
 from __future__ import annotations
 
 import json
-import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
 from fastmcp import Client, FastMCP
+from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 
 from apple_fm_gateway.app import create_app
 from apple_fm_gateway.backends import SubprocessResult
 from apple_fm_gateway.mcp_tools.macos import register_macos_tools
 from apple_fm_gateway.routers.system import router as system_router
 from apple_fm_gateway.services.macos_tools import MacOSToolsService
-from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 
 
 class StubMacOSRunner(FakeSubprocessRunner):
@@ -84,14 +83,14 @@ def _make_test_mcp(
 
 async def test_rest_spotlight_search_and_metadata() -> None:
     mdls_sample = (
-        'kMDItemFSName = "notes.txt"\n'
-        "kMDItemFSSize = 1024\n"
-        "kMDItemAuthors = (\n"
-        '    "Alice",\n'
-        '    "Bob"\n'
-        ")\n"
-        "kMDItemUnused = (null)\n"
-    ).encode("utf-8")
+        b'kMDItemFSName = "notes.txt"\n'
+        b"kMDItemFSSize = 1024\n"
+        b"kMDItemAuthors = (\n"
+        b'    "Alice",\n'
+        b'    "Bob"\n'
+        b")\n"
+        b"kMDItemUnused = (null)\n"
+    )
 
     def handler(args: Sequence[str], _input: bytes | None) -> SubprocessResult:
         if args[0] == "mdfind":

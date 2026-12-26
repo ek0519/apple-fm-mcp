@@ -22,6 +22,7 @@ dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.27.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -35,3 +36,11 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "macos: integration tests requiring real Apple Silicon macOS environment, apple-fm-sdk, and apple-cli",
 ]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+ignore = ["B008"]

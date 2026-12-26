@@ -66,11 +66,12 @@ def validate_json_schema(schema: dict[str, Any], *, max_depth: int = MAX_SCHEMA_
             )
 
         schema_type = node.get("type")
-        if schema_type is not None:
-            if not isinstance(schema_type, str) or schema_type not in _SUPPORTED_SCHEMA_TYPES:
-                raise FMUnsupportedSchemaError(
-                    f"Unsupported JSON Schema type {schema_type!r} at '{path}'."
-                )
+        if schema_type is not None and (
+            not isinstance(schema_type, str) or schema_type not in _SUPPORTED_SCHEMA_TYPES
+        ):
+            raise FMUnsupportedSchemaError(
+                f"Unsupported JSON Schema type {schema_type!r} at '{path}'."
+            )
 
         properties = node.get("properties")
         if properties is not None:

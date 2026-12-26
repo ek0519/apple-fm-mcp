@@ -241,11 +241,17 @@ def _detect_document_file_type(
     if header.startswith(b"%PDF-"):
         return "pdf"
     if (
-        header.startswith(b"\x89PNG\r\n\x1a\n")
-        or header.startswith(b"\xff\xd8\xff")
-        or header.startswith((b"GIF87a", b"GIF89a"))
-        or header.startswith((b"II*\x00", b"MM\x00*"))
-        or header.startswith(b"BM")
+        header.startswith(
+            (
+                b"\x89PNG\r\n\x1a\n",
+                b"\xff\xd8\xff",
+                b"GIF87a",
+                b"GIF89a",
+                b"II*\x00",
+                b"MM\x00*",
+                b"BM",
+            )
+        )
         or (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP")
         or (len(header) >= 12 and header[4:8] == b"ftyp" and header[8:12] in _HEIF_BRANDS)
     ):
