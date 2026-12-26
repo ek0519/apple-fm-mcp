@@ -9,7 +9,8 @@ from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 from apple_fm_gateway.app import (
     create_app,
     get_fm_service,
-    get_macos_tools_service,
+    get_image_tools_service,
+    get_spotlight_service,
     get_swift_cli_service,
     get_tts_service,
 )
@@ -27,30 +28,36 @@ EXPECTED_REST_PATHS = {
     "/v1/vision/barcode",
     "/v1/vision/remove-bg",
     "/v1/vision/document",
-    "/v1/documents/pdf",
     "/v1/documents/extract",
     "/v1/system/spotlight",
-    "/v1/system/convert-doc",
     "/v1/system/resize-image",
 }
 
+REMOVED_REST_PATHS = {
+    "/v1/documents/pdf",
+    "/v1/system/convert-doc",
+}
+
 EXPECTED_MCP_TOOLS = {
-    "health_check",
-    "get_model_info",
-    "count_tokens",
     "chat",
     "text_to_speech",
     "ocr_image",
     "detect_barcodes",
     "remove_background",
     "parse_document",
-    "extract_pdf",
     "extract_document",
     "spotlight_search",
-    "convert_document",
     "process_image",
-    "take_screenshot",
     "run_shortcut",
+}
+
+REMOVED_MCP_TOOLS = {
+    "health_check",
+    "get_model_info",
+    "count_tokens",
+    "extract_pdf",
+    "convert_document",
+    "take_screenshot",
     "clipboard_read",
     "clipboard_write",
 }
@@ -65,11 +72,14 @@ async def test_create_app_wires_all_rest_routes_in_openapi() -> None:
     assert app.state.fm_service is not None
     assert app.state.tts_service is not None
     assert app.state.swift_cli_service is not None
-    assert app.state.macos_tools_service is not None
+    assert app.state.spotlight_service is not None
+    assert app.state.image_tools_service is not None
+    assert app.state.shortcuts_service is not None
     assert callable(get_fm_service)
     assert callable(get_tts_service)
     assert callable(get_swift_cli_service)
-    assert callable(get_macos_tools_service)
+    assert callable(get_spotlight_service)
+    assert callable(get_image_tools_service)
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
@@ -80,6 +90,7 @@ async def test_create_app_wires_all_rest_routes_in_openapi() -> None:
     assert res.status_code == 200
     paths = set(res.json()["paths"].keys())
     assert EXPECTED_REST_PATHS.issubset(paths)
+    assert paths.isdisjoint(REMOVED_REST_PATHS)
 
 
 async def test_create_app_wires_all_mcp_tools_and_mount() -> None:
@@ -90,7 +101,9 @@ async def test_create_app_wires_all_mcp_tools_and_mount() -> None:
 
     async with Client(app.state.mcp) as mcp_client:
         tools = await mcp_client.list_tools()
-        assert EXPECTED_MCP_TOOLS.issubset({t.name for t in tools})
+        tool_names = {t.name for t in tools}
+        assert tool_names == EXPECTED_MCP_TOOLS
+        assert tool_names.isdisjoint(REMOVED_MCP_TOOLS)
 
     async with app.router.lifespan_context(app), httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
@@ -128,9 +141,10 @@ async def test_create_app_wires_all_mcp_tools_and_mount() -> None:
             json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         )
         assert list_res.status_code == 200
-        assert "health_check" in list_res.text
+        assert "chat" in list_res.text
         assert "spotlight_search" in list_res.text
         assert "ocr_image" in list_res.text
+        assert "health_check" not in list_res.text
 
 
 async def test_apple_cli_auto_discovery_precedence(monkeypatch) -> None:

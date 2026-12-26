@@ -22,13 +22,18 @@ from apple_fm_gateway.routers.audio import get_tts_service  # noqa: F401
 from apple_fm_gateway.routers.audio import router as audio_router
 from apple_fm_gateway.routers.fm import get_fm_service  # noqa: F401
 from apple_fm_gateway.routers.fm import router as fm_router
-from apple_fm_gateway.routers.system import get_macos_tools_service  # noqa: F401
+from apple_fm_gateway.routers.system import (  # noqa: F401
+    get_image_tools_service,
+    get_spotlight_service,
+)
 from apple_fm_gateway.routers.system import router as system_router
 from apple_fm_gateway.routers.vision import get_swift_cli_service  # noqa: F401
 from apple_fm_gateway.routers.vision import router as vision_router
 from apple_fm_gateway.services.fm import FMService
 from apple_fm_gateway.services.health import HealthResponse, HealthService
-from apple_fm_gateway.services.macos_tools import MacOSToolsService
+from apple_fm_gateway.services.image_tools import ImageToolsService
+from apple_fm_gateway.services.shortcuts import ShortcutsService
+from apple_fm_gateway.services.spotlight import SpotlightService
 from apple_fm_gateway.services.swift_cli import SwiftCLIService
 from apple_fm_gateway.services.tts import TTSService
 
@@ -70,7 +75,15 @@ def create_app(
         cli_path=apple_cli_path,
         allowed_paths=allowed_paths,
     )
-    macos_tools_service = MacOSToolsService(
+    spotlight_service = SpotlightService(
+        subprocess_runner=resolved_runner,
+        allowed_paths=allowed_paths,
+    )
+    image_tools_service = ImageToolsService(
+        subprocess_runner=resolved_runner,
+        allowed_paths=allowed_paths,
+    )
+    shortcuts_service = ShortcutsService(
         subprocess_runner=resolved_runner,
         allowed_paths=allowed_paths,
     )
@@ -79,7 +92,9 @@ def create_app(
         fm_service=fm_service,
         tts_service=tts_service,
         swift_cli_service=swift_cli_service,
-        macos_tools_service=macos_tools_service,
+        spotlight_service=spotlight_service,
+        image_tools_service=image_tools_service,
+        shortcuts_service=shortcuts_service,
     )
     mcp_app = mcp.http_app(path="/")
 
@@ -106,7 +121,9 @@ def create_app(
     application.state.fm_service = fm_service
     application.state.tts_service = tts_service
     application.state.swift_cli_service = swift_cli_service
-    application.state.macos_tools_service = macos_tools_service
+    application.state.spotlight_service = spotlight_service
+    application.state.image_tools_service = image_tools_service
+    application.state.shortcuts_service = shortcuts_service
     application.state.mcp = mcp
 
     @application.get("/docs", include_in_schema=False, response_class=HTMLResponse)

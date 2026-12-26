@@ -10,19 +10,7 @@ from apple_fm_gateway.services.fm import ChatMessage, FMService
 
 
 def register_fm_tools(mcp: FastMCP, service: FMService) -> None:
-    """Register ``get_model_info``, ``count_tokens``, and ``chat`` on ``mcp``."""
-
-    @mcp.tool()
-    async def get_model_info() -> dict[str, Any]:
-        """Return model ID, variant, and context window size for the local Apple FM."""
-        info = await service.get_model_info()
-        return info.model_dump()
-
-    @mcp.tool()
-    async def count_tokens(text: str) -> dict[str, Any]:
-        """Count tokens in ``text`` and return remaining context window space."""
-        result = await service.count_tokens(text)
-        return result.model_dump()
+    """Register ``chat`` on ``mcp``."""
 
     @mcp.tool()
     async def chat(

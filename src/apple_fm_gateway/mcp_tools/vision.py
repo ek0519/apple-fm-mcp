@@ -61,30 +61,6 @@ def register_vision_tools(mcp: FastMCP, service: SwiftCLIService) -> None:
             raise ToolError(f"[{exc.code}] {exc.message}") from exc
 
     @mcp.tool()
-    async def extract_pdf(
-        pdf_path: str,
-        pages: str | None = None,
-        ocr_fallback: bool = False,
-        langs: list[str] | None = None,
-        mode: PDFMode | None = None,
-        min_digital_chars: int = 20,
-    ) -> dict[str, Any]:
-        """Extract text, page count, and metadata from a local PDF file."""
-        try:
-            safe_path = service.validate_allowed_path(pdf_path, must_exist=True)
-            result = await service.extract_pdf(
-                safe_path,
-                pages=pages,
-                ocr_fallback=ocr_fallback,
-                langs=langs,
-                mode=mode,
-                min_digital_chars=min_digital_chars,
-            )
-            return result.model_dump()
-        except SwiftCLIError as exc:
-            raise ToolError(f"[{exc.code}] {exc.message}") from exc
-
-    @mcp.tool()
     async def extract_document(
         file_path: str,
         mode: PDFMode = "auto",

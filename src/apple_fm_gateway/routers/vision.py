@@ -17,7 +17,6 @@ from apple_fm_gateway.services.swift_cli import (
     DocumentResponse,
     OCRResponse,
     PDFMode,
-    PDFResponse,
     SwiftCLIError,
     SwiftCLIService,
 )
@@ -139,32 +138,6 @@ async def vision_document(
     async with _uploaded_temp_file(file) as tmp_path:
         try:
             return await service.parse_document(tmp_path)
-        except SwiftCLIError as exc:
-            raise _raise_http_error(exc) from exc
-
-
-@router.post("/v1/documents/pdf", response_model=PDFResponse, tags=["Documents"])
-async def documents_pdf(
-    file: UploadFile = File(...),
-    pages: str | None = Form(default=None),
-    ocr_fallback: bool = Form(default=False),
-    langs: str | None = Form(default=None),
-    mode: PDFMode | None = Form(default=None),
-    min_digital_chars: int = Form(default=20, ge=0),
-    service: SwiftCLIService = Depends(get_swift_cli_service),
-) -> PDFResponse:
-    """Extract text, page count, and metadata from an uploaded PDF file."""
-    parsed_langs = _parse_langs(langs)
-    async with _uploaded_temp_file(file) as tmp_path:
-        try:
-            return await service.extract_pdf(
-                tmp_path,
-                pages=pages,
-                ocr_fallback=ocr_fallback,
-                langs=parsed_langs,
-                mode=mode,
-                min_digital_chars=min_digital_chars,
-            )
         except SwiftCLIError as exc:
             raise _raise_http_error(exc) from exc
 

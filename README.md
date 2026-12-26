@@ -74,7 +74,6 @@ uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 ## 文件擷取（PDF / 圖片）與環境變數
 
 - **統一文件擷取（REST `POST /v1/documents/extract` / MCP `extract_document`）**：同時支援 PDF 與圖片；提供 `mode`（`auto`｜`digital`｜`ocr`，預設 `auto`）、`min_digital_chars`（預設 `20`）、`pages` 與 `langs` 選項（圖片不論 `mode` 一律使用 OCR）。
-- **PDF 擷取（REST `POST /v1/documents/pdf` / MCP `extract_pdf`）**：新增 `mode` 與 `min_digital_chars`（預設 `20`）選項，並向下相容既有 `ocr_fallback`（預設 `false`）。
 - **環境變數**：`APPLE_CLI_TIMEOUT` 可設定 `apple-cli` 執行逾時秒數（預設 `120` 秒，供多頁 OCR 使用）；`APPLE_CLI_PATH` 可覆寫執行檔路徑；`APPLE_FM_ALLOWED_PATHS` 可設定 MCP 本機檔案工具的允許目錄白名單（以 `:` 分隔）。
 
 ---
@@ -84,14 +83,14 @@ uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 ### 系統與健康檢查（System & Health）
 | 功能說明 | REST API | MCP Tool | 備註 |
 | :--- | :--- | :--- | :--- |
-| 健康檢查與 SDK / CLI 就緒狀態 | `GET /health` | `health_check` | 檢查 macOS 版本、`apple-fm-sdk` 與 `apple-cli` 狀態 |
+| 健康檢查與 SDK / CLI 就緒狀態 | `GET /health` | — | 檢查 macOS 版本、`apple-fm-sdk` 與 `apple-cli` 狀態 |
 | 互動式 API 文件介面 | `GET /docs` | — | Scalar OpenAPI UI |
 
 ### 本地 LLM（Apple Foundation Models）
 | 功能說明 | REST API | MCP Tool | 備註 |
 | :--- | :--- | :--- | :--- |
-| 查詢可用本地模型規格 | `GET /v1/models` | `get_model_info` | 回傳模型 ID、`variant`、`context_size` |
-| 計算文字 Token 數與剩餘視窗 | `POST /v1/tokens/count` | `count_tokens` | 依當前模型 context window 計算 |
+| 查詢可用本地模型規格 | `GET /v1/models` | — | 回傳模型 ID、`variant`、`context_size` |
+| 計算文字 Token 數與剩餘視窗 | `POST /v1/tokens/count` | — | 依當前模型 context window 計算 |
 | 對話生成（含工具呼叫） | `POST /v1/chat/completions` | `chat` | REST 支援 `stream: true` SSE 串流；MCP 為非串流 |
 
 ### 語音合成（Audio / TTS）
@@ -103,7 +102,6 @@ uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 | 功能說明 | REST API | MCP Tool | 備註 |
 | :--- | :--- | :--- | :--- |
 | 統一文件文字擷取（PDF + 圖片） | `POST /v1/documents/extract` | `extract_document` | Magic bytes 偵測；支援 `mode`（`auto`/`digital`/`ocr`）與 `min_digital_chars`；圖片一律走 OCR |
-| PDF 文字擷取與掃描頁判斷 | `POST /v1/documents/pdf` | `extract_pdf` | 支援逐頁分類、`pages`、`langs`、`mode` 與向後相容 `ocr_fallback` |
 | 圖片 OCR 文字辨識 | `POST /v1/vision/ocr` | `ocr_image` | 回傳全文、逐行文字、信心度與座標框 |
 | 條碼 / QR Code 偵測 | `POST /v1/vision/barcode` | `detect_barcodes` | 偵測影像中的條碼與 QR Code 內容 |
 | 圖片去背（透明背景 PNG） | `POST /v1/vision/remove-bg` | `remove_background` | 移除背景保留前景，輸出透明 PNG |
@@ -113,12 +111,20 @@ uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
 | 功能說明 | REST API | MCP Tool | 備註 |
 | :--- | :--- | :--- | :--- |
 | Spotlight 搜尋與檔案中繼資料 | `POST /v1/system/spotlight` | `spotlight_search` | 透過 `mdfind` 與 `mdls` 搜尋及讀取 Metadata |
-| 文件格式轉換 | `POST /v1/system/convert-doc` | `convert_document` | 透過 `textutil` 在 `docx`、`rtf`、`html`、`txt` 間互轉 |
 | 圖片縮放、裁切與轉檔 | `POST /v1/system/resize-image` | `process_image` | 透過 `sips` 調整寬高、裁切或轉換格式 |
-| 螢幕截圖 | — | `take_screenshot` | 透過 `screencapture` 擷取螢幕（僅 MCP） |
 | 執行 Apple 捷徑 | — | `run_shortcut` | 透過 `shortcuts run` 執行指定捷徑（僅 MCP） |
-| 讀取剪貼簿文字 | — | `clipboard_read` | 透過 `pbpaste` 讀取系統剪貼簿（僅 MCP） |
-| 寫入剪貼簿文字 | — | `clipboard_write` | 透過 `pbcopy` 寫入系統剪貼簿（僅 MCP） |
+
+### 已棄用與移除說明
+
+為精簡重複介面並移除可輕易以原生指令取代的桌面工具，以下項目已移除（不保留向後相容）：
+
+| 已移除項目 | 類型 | 替代方式 |
+| :--- | :--- | :--- |
+| `POST /v1/documents/pdf` / `extract_pdf` | REST / MCP | 與統一端點重複，請改用 `POST /v1/documents/extract` 與 MCP `extract_document` |
+| `health_check`、`get_model_info`、`count_tokens` | MCP | 狀態查詢請改用 REST `GET /health`、`GET /v1/models`、`POST /v1/tokens/count` |
+| `take_screenshot` | MCP | 請直接使用 macOS 內建 `screencapture` 指令 |
+| `convert_document` / `POST /v1/system/convert-doc` | MCP / REST | 請直接使用 macOS 內建 `textutil -convert` 指令 |
+| `clipboard_read`、`clipboard_write` | MCP | 請直接使用 macOS 內建 `pbpaste` / `pbcopy` 指令 |
 
 ---
 
