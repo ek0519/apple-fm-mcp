@@ -11,12 +11,12 @@ import pytest
 from fastapi import FastAPI
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
+from tests.conftest import FakeSubprocessRunner
 
 from apple_fm_gateway.backends import SubprocessResult
 from apple_fm_gateway.mcp_tools.vision import register_vision_tools
 from apple_fm_gateway.routers.vision import router as vision_router
 from apple_fm_gateway.services.swift_cli import SwiftCLIError, SwiftCLIService
-from tests.conftest import FakeSubprocessRunner
 
 CLI_PATH = "/usr/local/bin/apple-cli"
 

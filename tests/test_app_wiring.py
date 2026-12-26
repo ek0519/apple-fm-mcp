@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import httpx
 from fastmcp import Client
+from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 
 from apple_fm_gateway.app import (
     create_app,
@@ -15,7 +16,6 @@ from apple_fm_gateway.app import (
 from apple_fm_gateway.backends import discover_apple_cli_path
 from apple_fm_gateway.services.health import HealthService
 from apple_fm_gateway.services.swift_cli import SwiftCLIService
-from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 
 EXPECTED_REST_PATHS = {
     "/health",
@@ -92,46 +92,45 @@ async def test_create_app_wires_all_mcp_tools_and_mount() -> None:
         tools = await mcp_client.list_tools()
         assert EXPECTED_MCP_TOOLS.issubset({t.name for t in tools})
 
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
-            base_url="http://testserver",
-        ) as client:
-            init_res = await client.post(
-                "/mcp/",
-                headers={
-                    "Accept": "application/json, text/event-stream",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": "2025-03-26",
-                        "capabilities": {},
-                        "clientInfo": {"name": "wiring-test", "version": "0.1.0"},
-                    },
-                },
-            )
-            assert init_res.status_code == 200
-            session_id = init_res.headers.get("mcp-session-id")
-            headers = {
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        init_res = await client.post(
+            "/mcp/",
+            headers={
                 "Accept": "application/json, text/event-stream",
                 "Content-Type": "application/json",
-            }
-            if session_id:
-                headers["mcp-session-id"] = session_id
+            },
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "wiring-test", "version": "0.1.0"},
+                },
+            },
+        )
+        assert init_res.status_code == 200
+        session_id = init_res.headers.get("mcp-session-id")
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+        }
+        if session_id:
+            headers["mcp-session-id"] = session_id
 
-            list_res = await client.post(
-                "/mcp/",
-                headers=headers,
-                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-            )
-            assert list_res.status_code == 200
-            assert "health_check" in list_res.text
-            assert "spotlight_search" in list_res.text
-            assert "ocr_image" in list_res.text
+        list_res = await client.post(
+            "/mcp/",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        )
+        assert list_res.status_code == 200
+        assert "health_check" in list_res.text
+        assert "spotlight_search" in list_res.text
+        assert "ocr_image" in list_res.text
 
 
 async def test_apple_cli_auto_discovery_precedence(monkeypatch) -> None:

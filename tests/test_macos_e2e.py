@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import struct
 import zlib
 from pathlib import Path
@@ -12,6 +13,11 @@ import pytest
 from apple_fm_gateway.app import create_app
 
 pytestmark = pytest.mark.macos
+
+
+def _is_env_truthy(name: str) -> bool:
+    """Return True when environment variable ``name`` is set to a truthy value."""
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _make_png(width: int = 64, height: int = 64) -> bytes:
@@ -133,9 +139,14 @@ async def test_macos_real_fm_models_tokens_and_chat() -> None:
     ) as client:
         health = (await client.get("/health")).json()
         if not health["apple_fm_sdk"]["available"]:
-            pytest.skip(
-                f"apple-fm-sdk not available in current environment: {health['apple_fm_sdk']['reason']}"
-            )
+            reason = health["apple_fm_sdk"]["reason"]
+            if _is_env_truthy("APPLE_FM_REQUIRE_SDK"):
+                pytest.fail(
+                    f"apple-fm-sdk is required (APPLE_FM_REQUIRE_SDK is set) but unavailable: {reason}. "
+                    "Install with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer uv pip install apple-fm-sdk` "
+                    "and run tests with `uv run --no-sync`."
+                )
+            pytest.skip(f"apple-fm-sdk not available in current environment: {reason}")
 
         models_res = await client.get("/v1/models")
         assert models_res.status_code == 200

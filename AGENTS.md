@@ -11,10 +11,18 @@ Local Apple Foundation Models (`apple-fm-sdk`) gateway exposing an OpenAI-compat
 
 ## Architecture & Conventions
 
-- Share a single `apple-fm-sdk` model/session service layer between FastAPI routes and FastMCP tools.
+- Read `CODING_STANDARDS.md` when implementing features or reviewing changes (shared service layer, single-seam contract tests, temp-file cleanup, MCP path whitelist, bilingual README sync).
 - Match standard OpenAI API request/response schemas and streaming SSE format so standard OpenAI clients work out of the box.
 - Configure FastAPI to serve Scalar as the interactive API documentation UI.
-- Keep `README.md` (Traditional Chinese, primary) and `README.en.md` (English) synchronized whenever features, setup steps, or test statuses change.
+
+## Environment Notes
+
+- After installing `apple-fm-sdk` into `.venv`, pass `--no-sync` to `uv run` so `uv` keeps it installed.
+- After modifying `swift/apple-cli/`, rebuild the binary with `cd swift/apple-cli && swift build -c release`.
+- Local startup example:
+  ```bash
+  APPLE_FM_ALLOWED_PATHS="$PWD" uv run --no-sync uvicorn apple_fm_gateway.app:app --host 127.0.0.1 --port 8000
+  ```
 
 ## Agent skills
 

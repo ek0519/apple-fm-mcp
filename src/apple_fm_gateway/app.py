@@ -18,13 +18,13 @@ from apple_fm_gateway.backends import (
     SubprocessRunner,
 )
 from apple_fm_gateway.mcp import create_mcp_server
-from apple_fm_gateway.routers.audio import get_tts_service
+from apple_fm_gateway.routers.audio import get_tts_service  # noqa: F401
 from apple_fm_gateway.routers.audio import router as audio_router
-from apple_fm_gateway.routers.fm import get_fm_service
+from apple_fm_gateway.routers.fm import get_fm_service  # noqa: F401
 from apple_fm_gateway.routers.fm import router as fm_router
-from apple_fm_gateway.routers.system import get_macos_tools_service
+from apple_fm_gateway.routers.system import get_macos_tools_service  # noqa: F401
 from apple_fm_gateway.routers.system import router as system_router
-from apple_fm_gateway.routers.vision import get_swift_cli_service
+from apple_fm_gateway.routers.vision import get_swift_cli_service  # noqa: F401
 from apple_fm_gateway.routers.vision import router as vision_router
 from apple_fm_gateway.services.fm import FMService
 from apple_fm_gateway.services.health import HealthResponse, HealthService

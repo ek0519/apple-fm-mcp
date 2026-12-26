@@ -280,7 +280,7 @@ class AppleFMBackend:
                     reason=None if ready else (str(reason) if reason else "Model unavailable"),
                 )
             return FMAvailability(available=True, sdk_installed=True, reason=None)
-        except Exception as exc:  # pragma: no cover - hardware/OS dependent
+        except Exception as exc:  # noqa: BLE001  # pragma: no cover - hardware/OS dependent
             return FMAvailability(
                 available=False,
                 sdk_installed=True,
@@ -403,10 +403,12 @@ class AppleFMBackend:
             class _GatewayTool(tool_base):  # type: ignore[valid-type, misc]
                 name = tool_def.name
                 description = tool_def.description or ""
+                _schema = schema
+                _tool_name = tool_def.name
 
                 @property
                 def arguments_schema(self) -> Any:
-                    return schema
+                    return self._schema
 
                 async def call(self, args: Any) -> str:
                     if hasattr(args, "to_json"):
@@ -424,7 +426,7 @@ class AppleFMBackend:
                     captured_calls.append(
                         FMToolCall(
                             id=f"call_{_uuid.uuid4().hex[:16]}",
-                            name=tool_def.name,
+                            name=self._tool_name,
                             arguments=arg_str,
                         )
                     )

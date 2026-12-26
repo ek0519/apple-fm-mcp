@@ -6,11 +6,11 @@ import json
 
 import httpx
 from fastmcp import Client
+from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 
 from apple_fm_gateway.app import create_app, get_health_service
 from apple_fm_gateway.backends import AppleFMBackend, FMBackend, SubprocessRunner
 from apple_fm_gateway.services.health import HealthService
-from tests.conftest import FakeFMBackend, FakeSubprocessRunner
 
 
 def test_fake_backends_satisfy_protocols() -> None:
@@ -163,26 +163,25 @@ async def test_mcp_mount_endpoint_responds_with_lifespan() -> None:
         fm_backend=FakeFMBackend(),
         subprocess_runner=FakeSubprocessRunner(),
     )
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
-            base_url="http://testserver",
-        ) as client:
-            res = await client.post(
-                "/mcp/",
-                headers={
-                    "Accept": "application/json, text/event-stream",
-                    "Content-Type": "application/json",
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        res = await client.post(
+            "/mcp/",
+            headers={
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+            },
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test-client", "version": "0.1.0"},
                 },
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": "2025-03-26",
-                        "capabilities": {},
-                        "clientInfo": {"name": "test-client", "version": "0.1.0"},
-                    },
-                },
-            )
+            },
+        )
     assert res.status_code == 200
