@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import httpx
 from fastmcp import Client
 from tests.conftest import FakeFMBackend, FakeSubprocessRunner
@@ -149,10 +147,16 @@ async def test_fastmcp_in_memory_client_shares_service_layer() -> None:
     async with Client(app.state.mcp) as mcp_client:
         tools = await mcp_client.list_tools()
         tool_names = {t.name for t in tools}
-        assert "health_check" in tool_names
+        assert "chat" in tool_names
+        assert "health_check" not in tool_names
 
-        result = await mcp_client.call_tool("health_check", {})
-        payload = json.loads(result.content[0].text)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        res = await client.get("/health")
+        assert res.status_code == 200
+        payload = res.json()
         assert payload["status"] == "ok"
         assert payload["apple_cli"]["path"] == cli_path
         assert payload["apple_fm_sdk"]["available"] is True

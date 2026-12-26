@@ -130,91 +130,7 @@ async def test_rest_vision_document_success_and_temp_cleanup() -> None:
     assert not Path(cmd[2]).exists()
 
 
-async def test_rest_documents_pdf_with_pages_and_ocr_fallback() -> None:
-    pdf_payload = {
-        "ok": True,
-        "data": {
-            "page_count": 5,
-            "text": "Page 1 text\nScanned page 2",
-            "pages": [
-                {"page_number": 1, "text": "Page 1 text", "used_ocr": False},
-                {"page_number": 2, "text": "Scanned page 2", "used_ocr": True},
-            ],
-            "metadata": {
-                "title": "Annual Report",
-                "author": "Apple FM",
-                "subject": None,
-                "creator": "Pages",
-                "producer": "macOS Quartz",
-            },
-        },
-    }
-    runner = DocFakeSubprocessRunner(
-        lambda _args: SubprocessResult(
-            returncode=0,
-            stdout=json.dumps(pdf_payload).encode("utf-8"),
-            stderr=b"",
-        )
-    )
-    app = _build_app(SwiftCLIService(subprocess_runner=runner))
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
-    ) as client:
-        res = await client.post(
-            "/v1/documents/pdf",
-            files={"file": ("report.pdf", b"%PDF-1.4 fake", "application/pdf")},
-            data={
-                "pages": "1-2",
-                "ocr_fallback": "true",
-                "langs": "zh-Hant, en-US",
-            },
-        )
-
-    assert res.status_code == 200
-    body = res.json()
-    assert body["page_count"] == 5
-    assert body["pages"][1]["used_ocr"] is True
-    assert body["metadata"]["title"] == "Annual Report"
-
-    cmd = runner.calls[0]
-    assert cmd[:2] == [CLI_PATH, "pdf"]
-    assert cmd[2].endswith(".pdf")
-    assert cmd[3:] == ["--pages", "1-2", "--ocr-fallback", "--langs", "zh-Hant,en-US"]
-    assert runner.observed_input_exists == [True]
-    assert not Path(cmd[2]).exists()
-
-
-async def test_rest_documents_pdf_error_and_temp_cleanup() -> None:
-    err_payload = {
-        "ok": False,
-        "error": {"code": "INVALID_PDF", "message": "Failed to open PDF document"},
-    }
-    runner = DocFakeSubprocessRunner(
-        lambda _args: SubprocessResult(
-            returncode=1,
-            stdout=json.dumps(err_payload).encode("utf-8"),
-            stderr=b"",
-        )
-    )
-    app = _build_app(SwiftCLIService(subprocess_runner=runner))
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
-    ) as client:
-        res = await client.post(
-            "/v1/documents/pdf",
-            files={"file": ("corrupt.pdf", b"not-a-pdf", "application/pdf")},
-        )
-
-    assert res.status_code == 400
-    assert res.json()["detail"]["code"] == "INVALID_PDF"
-    assert not Path(runner.calls[0][2]).exists()
-
-
-async def test_mcp_parse_document_and_extract_pdf_with_whitelist(tmp_path: Path) -> None:
+async def test_mcp_parse_document_and_extract_document_with_whitelist(tmp_path: Path) -> None:
     allowed_dir = tmp_path / "docs"
     forbidden_dir = tmp_path / "private"
     allowed_dir.mkdir()
@@ -239,7 +155,17 @@ async def test_mcp_parse_document_and_extract_pdf_with_whitelist(tmp_path: Path)
             data = {
                 "page_count": 2,
                 "text": "Manual text",
-                "pages": [{"page_number": 1, "text": "Manual text", "used_ocr": False}],
+                "detected_type": "digital",
+                "extraction_method": "digital",
+                "pages": [
+                    {
+                        "page_number": 1,
+                        "text": "Manual text",
+                        "used_ocr": False,
+                        "detected_type": "digital",
+                        "extraction_method": "digital",
+                    }
+                ],
                 "metadata": {"title": "Manual"},
             }
         else:
@@ -255,145 +181,28 @@ async def test_mcp_parse_document_and_extract_pdf_with_whitelist(tmp_path: Path)
 
     async with Client(mcp) as client:
         tools = {t.name for t in await client.list_tools()}
-        assert {"parse_document", "extract_pdf"} <= tools
+        assert {"parse_document", "extract_document"} <= tools
+        assert "extract_pdf" not in tools
 
         doc_res = await client.call_tool("parse_document", {"image_path": str(doc_img)})
         assert json.loads(doc_res.content[0].text)["text"] == "Heading"
 
         pdf_res = await client.call_tool(
-            "extract_pdf",
-            {"pdf_path": str(pdf_file), "pages": "1", "ocr_fallback": True},
+            "extract_document",
+            {"file_path": str(pdf_file), "pages": "1", "mode": "auto"},
         )
         assert json.loads(pdf_res.content[0].text)["metadata"]["title"] == "Manual"
 
         with pytest.raises(ToolError, match="PATH_NOT_ALLOWED"):
-            await client.call_tool("extract_pdf", {"pdf_path": str(secret_pdf)})
+            await client.call_tool("extract_document", {"file_path": str(secret_pdf)})
 
     assert len(runner.calls) == 2
-    assert runner.calls[1][2:] == [str(pdf_file.resolve()), "--pages", "1", "--ocr-fallback"]
+    assert runner.calls[1][2:] == [str(pdf_file.resolve()), "--pages", "1", "--mode", "auto"]
 
 
-@pytest.mark.parametrize("mode", ["auto", "digital", "ocr"])
-async def test_rest_documents_pdf_modes_and_min_digital_chars(mode: str) -> None:
-    pdf_payload = {
-        "ok": True,
-        "data": {
-            "page_count": 2,
-            "text": "Page 1\nPage 2",
-            "detected_type": "mixed",
-            "extraction_method": "ocr" if mode == "ocr" else "mixed",
-            "pages": [
-                {
-                    "page_number": 1,
-                    "text": "Page 1",
-                    "used_ocr": mode == "ocr",
-                    "detected_type": "digital",
-                    "extraction_method": "ocr" if mode == "ocr" else "digital",
-                },
-                {
-                    "page_number": 2,
-                    "text": "Page 2",
-                    "used_ocr": mode in ("auto", "ocr"),
-                    "detected_type": "scanned",
-                    "extraction_method": "ocr" if mode in ("auto", "ocr") else "digital",
-                },
-            ],
-            "metadata": {},
-        },
-    }
-    runner = DocFakeSubprocessRunner(
-        lambda _args: SubprocessResult(
-            returncode=0,
-            stdout=json.dumps(pdf_payload).encode("utf-8"),
-            stderr=b"",
-        )
-    )
-    app = _build_app(SwiftCLIService(subprocess_runner=runner))
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
-    ) as client:
-        res = await client.post(
-            "/v1/documents/pdf",
-            files={"file": ("doc.pdf", b"%PDF-1.4 fake", "application/pdf")},
-            data={"mode": mode, "min_digital_chars": "50"},
-        )
-
-    assert res.status_code == 200
-    body = res.json()
-    assert body["detected_type"] == "mixed"
-    assert body["pages"][0]["detected_type"] == "digital"
-    assert body["pages"][1]["detected_type"] == "scanned"
-    assert runner.calls[0][3:] == ["--mode", mode, "--min-digital-chars", "50"]
-
-
-async def test_rest_documents_pdf_mode_and_ocr_fallback_precedence() -> None:
-    pdf_payload = {
-        "ok": True,
-        "data": {
-            "page_count": 1,
-            "text": "Embedded",
-            "detected_type": "digital",
-            "extraction_method": "digital",
-            "pages": [
-                {
-                    "page_number": 1,
-                    "text": "Embedded",
-                    "used_ocr": False,
-                    "detected_type": "digital",
-                    "extraction_method": "digital",
-                }
-            ],
-            "metadata": {},
-        },
-    }
-    runner = DocFakeSubprocessRunner(
-        lambda _args: SubprocessResult(
-            returncode=0,
-            stdout=json.dumps(pdf_payload).encode("utf-8"),
-            stderr=b"",
-        )
-    )
-    app = _build_app(SwiftCLIService(subprocess_runner=runner))
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
-    ) as client:
-        res = await client.post(
-            "/v1/documents/pdf",
-            files={"file": ("doc.pdf", b"%PDF-1.4", "application/pdf")},
-            data={"mode": "digital", "ocr_fallback": "true"},
-        )
-
-    assert res.status_code == 200
-    assert runner.calls[0][3:] == ["--mode", "digital", "--ocr-fallback"]
-
-
-async def test_documents_pdf_invalid_mode_and_negative_min_digital_chars() -> None:
+async def test_service_extract_pdf_invalid_mode_and_negative_min_digital_chars() -> None:
     runner = DocFakeSubprocessRunner()
     service = SwiftCLIService(subprocess_runner=runner)
-    app = _build_app(service)
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
-    ) as client:
-        bad_mode = await client.post(
-            "/v1/documents/pdf",
-            files={"file": ("doc.pdf", b"%PDF-1.4", "application/pdf")},
-            data={"mode": "hybrid"},
-        )
-        bad_chars = await client.post(
-            "/v1/documents/pdf",
-            files={"file": ("doc.pdf", b"%PDF-1.4", "application/pdf")},
-            data={"min_digital_chars": "-1"},
-        )
-
-    assert bad_mode.status_code == 422
-    assert bad_chars.status_code == 422
-    assert runner.calls == []
 
     with pytest.raises(SwiftCLIError) as exc_mode:
         await service.extract_pdf("/tmp/a.pdf", mode="hybrid")  # type: ignore[arg-type]
@@ -404,77 +213,6 @@ async def test_documents_pdf_invalid_mode_and_negative_min_digital_chars() -> No
         await service.extract_pdf("/tmp/a.pdf", min_digital_chars=-5)
     assert exc_chars.value.code == "INVALID_ARGUMENTS"
     assert exc_chars.value.status_code == 400
-
-
-async def test_mcp_extract_pdf_mode_min_digital_chars_and_validation(tmp_path: Path) -> None:
-    allowed_dir = tmp_path / "docs"
-    forbidden_dir = tmp_path / "private"
-    allowed_dir.mkdir()
-    forbidden_dir.mkdir()
-
-    pdf_file = allowed_dir / "scan.pdf"
-    pdf_file.write_bytes(b"%PDF-1.4")
-    secret_pdf = forbidden_dir / "secret.pdf"
-    secret_pdf.write_bytes(b"%PDF-1.4")
-
-    pdf_payload = {
-        "ok": True,
-        "data": {
-            "page_count": 1,
-            "text": "OCR text",
-            "detected_type": "scanned",
-            "extraction_method": "ocr",
-            "pages": [
-                {
-                    "page_number": 1,
-                    "text": "OCR text",
-                    "used_ocr": True,
-                    "detected_type": "scanned",
-                    "extraction_method": "ocr",
-                }
-            ],
-            "metadata": {},
-        },
-    }
-    runner = DocFakeSubprocessRunner(
-        lambda _args: SubprocessResult(
-            returncode=0,
-            stdout=json.dumps(pdf_payload).encode("utf-8"),
-            stderr=b"",
-        )
-    )
-    mcp = _build_mcp(SwiftCLIService(subprocess_runner=runner, allowed_paths=[allowed_dir]))
-
-    async with Client(mcp) as client:
-        res = await client.call_tool(
-            "extract_pdf",
-            {"pdf_path": str(pdf_file), "mode": "auto", "min_digital_chars": 10},
-        )
-        parsed = json.loads(res.content[0].text)
-        assert parsed["detected_type"] == "scanned"
-        assert parsed["extraction_method"] == "ocr"
-        assert parsed["pages"][0]["detected_type"] == "scanned"
-
-        with pytest.raises(ToolError, match="INVALID_ARGUMENTS"):
-            await client.call_tool(
-                "extract_pdf",
-                {"pdf_path": str(pdf_file), "min_digital_chars": -1},
-            )
-
-        with pytest.raises(ToolError, match="PATH_NOT_ALLOWED"):
-            await client.call_tool(
-                "extract_pdf",
-                {"pdf_path": str(secret_pdf), "mode": "ocr"},
-            )
-
-    assert len(runner.calls) == 1
-    assert runner.calls[0][2:] == [
-        str(pdf_file.resolve()),
-        "--mode",
-        "auto",
-        "--min-digital-chars",
-        "10",
-    ]
 
 
 async def test_swift_cli_service_timeout_default_and_env_override(

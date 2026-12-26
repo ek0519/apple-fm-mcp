@@ -1,4 +1,4 @@
-"""FastAPI router for macOS system, document, and image tools."""
+"""FastAPI router for macOS Spotlight search and image processing."""
 
 from __future__ import annotations
 
@@ -6,21 +6,27 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from apple_fm_gateway.services.macos_tools import (
-    MacOSToolsError,
-    MacOSToolsService,
-    SpotlightSearchResult,
-)
+from apple_fm_gateway.services.image_tools import ImageToolsService
+from apple_fm_gateway.services.macos_common import MacOSToolsError
+from apple_fm_gateway.services.spotlight import SpotlightSearchResult, SpotlightService
 
 router = APIRouter(tags=["System"])
 
 
-def get_macos_tools_service(request: Request) -> MacOSToolsService:
-    """FastAPI dependency returning the shared ``MacOSToolsService``."""
-    service = getattr(request.app.state, "macos_tools_service", None)
+def get_spotlight_service(request: Request) -> SpotlightService:
+    """FastAPI dependency returning the shared ``SpotlightService``."""
+    service = getattr(request.app.state, "spotlight_service", None)
     if service is not None:
         return service
-    return MacOSToolsService(subprocess_runner=request.app.state.subprocess_runner)
+    return SpotlightService(subprocess_runner=request.app.state.subprocess_runner)
+
+
+def get_image_tools_service(request: Request) -> ImageToolsService:
+    """FastAPI dependency returning the shared ``ImageToolsService``."""
+    service = getattr(request.app.state, "image_tools_service", None)
+    if service is not None:
+        return service
+    return ImageToolsService(subprocess_runner=request.app.state.subprocess_runner)
 
 
 class SpotlightRequest(BaseModel):
@@ -57,7 +63,7 @@ class SpotlightRequest(BaseModel):
 @router.post("/v1/system/spotlight", response_model=SpotlightSearchResult)
 async def spotlight_search(
     payload: SpotlightRequest,
-    service: MacOSToolsService = Depends(get_macos_tools_service),
+    service: SpotlightService = Depends(get_spotlight_service),
 ) -> SpotlightSearchResult:
     """Search files via Spotlight (``mdfind``) and/or query metadata (``mdls``)."""
     try:
@@ -76,36 +82,6 @@ async def spotlight_search(
         ) from exc
 
 
-@router.post("/v1/system/convert-doc")
-async def convert_document(
-    file: UploadFile = File(...),
-    output_format: str = Form(...),
-    service: MacOSToolsService = Depends(get_macos_tools_service),
-) -> Response:
-    """Convert an uploaded document between ``docx``, ``rtf``, ``html``, and ``txt``."""
-    try:
-        data = await file.read()
-        converted, out_filename, media_type = await service.convert_document_bytes(
-            data=data,
-            filename=file.filename or "document",
-            output_format=output_format,
-        )
-        return Response(
-            content=converted,
-            media_type=media_type,
-            headers={
-                "Content-Disposition": f'attachment; filename="{out_filename}"',
-            },
-        )
-    except MacOSToolsError as exc:
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail={"error": exc.to_dict()},
-        ) from exc
-    finally:
-        await file.close()
-
-
 @router.post("/v1/system/resize-image")
 async def resize_image(
     file: UploadFile = File(...),
@@ -115,7 +91,7 @@ async def resize_image(
     crop_width: int | None = Form(default=None),
     crop_height: int | None = Form(default=None),
     output_format: str | None = Form(default=None),
-    service: MacOSToolsService = Depends(get_macos_tools_service),
+    service: ImageToolsService = Depends(get_image_tools_service),
 ) -> Response:
     """Resize, crop, or convert an uploaded image via ``sips``."""
     try:

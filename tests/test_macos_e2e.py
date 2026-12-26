@@ -187,7 +187,7 @@ async def test_macos_real_apple_cli_pdf_and_ocr() -> None:
         timeout=60.0,
     ) as client:
         pdf_res = await client.post(
-            "/v1/documents/pdf",
+            "/v1/documents/extract",
             files={"file": ("sample.pdf", pdf_bytes, "application/pdf")},
         )
         assert pdf_res.status_code == 200
@@ -236,14 +236,6 @@ async def test_macos_real_say_mdfind_textutil_and_sips() -> None:
         )
         assert mdfind_res.status_code == 200
         assert "matches" in mdfind_res.json()
-
-        doc_res = await client.post(
-            "/v1/system/convert-doc",
-            files={"file": ("note.txt", b"Hello textutil", "text/plain")},
-            data={"output_format": "html"},
-        )
-        assert doc_res.status_code == 200
-        assert b"Hello textutil" in doc_res.content
 
         img_res = await client.post(
             "/v1/system/resize-image",

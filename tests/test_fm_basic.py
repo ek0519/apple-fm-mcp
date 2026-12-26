@@ -328,24 +328,8 @@ async def test_mcp_tools_share_fm_service() -> None:
 
     async with Client(mcp) as mcp_client:
         tools = await mcp_client.list_tools()
-        assert {"get_model_info", "count_tokens", "chat"}.issubset(
-            {t.name for t in tools}
-        )
-
-        info_res = await mcp_client.call_tool("get_model_info", {})
-        info_payload = json.loads(info_res.content[0].text)
-        assert info_payload["id"] == "apple-on-device"
-        assert info_payload["context_size"] == 4096
-
-        count_res = await mcp_client.call_tool(
-            "count_tokens", {"text": "alpha beta gamma"}
-        )
-        count_payload = json.loads(count_res.content[0].text)
-        assert count_payload == {
-            "token_count": 3,
-            "context_size": 4096,
-            "remaining_tokens": 4093,
-        }
+        tool_names = {t.name for t in tools}
+        assert tool_names == {"chat"}
 
         chat_res = await mcp_client.call_tool(
             "chat",
